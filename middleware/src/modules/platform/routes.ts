@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { and, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
-import { can, wrap } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { can, wrap } from '../../middleware/index.js';
 import { registerResourceRoutes } from '../../core/resource.js';
 import { ctx } from '../../core/query.js';
 import { items, machines, auditLogs, userProfiles, workOrders } from '../../schema/index.js';

@@ -1,4 +1,4 @@
-import { adminEventBus } from './adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { memoryStorage } from '../shared/memoryStore';
 import { WorkOrder, ItemMaster, BomMaster } from '../types';
 

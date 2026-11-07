@@ -1,7 +1,7 @@
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import * as identity from './identity.js';
-import * as erp from './erp.js';
+import * as erp from './business.js';
 
 // Identity & Access Zod Schemas
 export const selectTenantSchema = createSelectSchema(identity.tenants);
@@ -1632,7 +1632,11 @@ const normalizeJournalEntryInput = (val: any) => {
 const rawInsertJournalEntrySchema = z.object({
   id: z.string().uuid().optional(),
   je_number: z.string().trim().min(1).max(100),
-  je_date: z.union([z.string(), z.date()]).optional(),
+  je_date: z.union([z.string(), z.date()]).transform((val) => {
+    if (!val) return undefined;
+    const d = val instanceof Date ? val : new Date(val);
+    return isNaN(d.getTime()) ? val : d;
+  }).optional(),
   period: z.string().trim().optional().nullable(),
   fiscal_year: z.coerce.number().int().optional().default(2026),
   je_type: z.string().trim().optional().default('MANUAL'),
@@ -1770,8 +1774,16 @@ const rawInsertApInvoiceSchema = z.object({
   supplier_id: z.string().trim().min(1),
   po_id: z.string().trim().optional().nullable(),
   grn_id: z.string().trim().optional().nullable(),
-  invoice_date: z.union([z.string(), z.date()]).optional(),
-  due_date: z.union([z.string(), z.date()]).optional().nullable(),
+  invoice_date: z.union([z.string(), z.date()]).transform((val) => {
+    if (!val) return undefined;
+    const d = val instanceof Date ? val : new Date(val);
+    return isNaN(d.getTime()) ? val : d;
+  }).optional(),
+  due_date: z.union([z.string(), z.date()]).transform((val) => {
+    if (!val) return null;
+    const d = val instanceof Date ? val : new Date(val);
+    return isNaN(d.getTime()) ? val : d;
+  }).optional().nullable(),
   total_amount: z.union([z.number(), z.string()]).transform((v) => String(v)).optional().default('0'),
   tax_amount: z.union([z.number(), z.string()]).transform((v) => String(v)).optional().default('0'),
   status: z.string().trim().optional().default('PENDING'),

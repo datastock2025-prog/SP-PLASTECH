@@ -1,5 +1,2 @@
-/**
- * Re-export from modern modular architecture
- * Deduplicated per Enterprise Rules & Ponytail mode.
- */
-export * from '@/apps/web/src/modules/warehouse/api/useWarehouse';
+// Single Source of Truth: Canonical TanStack Query hook in domain module.
+export * from '../modules/warehouse/api/useWarehouse';

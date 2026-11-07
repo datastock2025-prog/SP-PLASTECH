@@ -4,7 +4,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { AppError } from '../../core/errors.js';
 import { findOne, insertRow, listPage, softDelete, updateRow, type ScopedTable } from '../../core/query.js';
-import * as schema from '../../schema/erp.js';
+import * as schema from '../../schema/business.js';
 
 // Exercises the Drizzle helpers + the real audit-trigger migration against in-memory Postgres.
 const table = schema.qcInspections as unknown as ScopedTable;

@@ -1,4 +1,4 @@
-import { pool, getDrizzle, schema } from '../src/db.js';
+import { pool, getDrizzle, schema } from '../src/database.js';
 import { eq } from 'drizzle-orm';
 
 const TENANT_CODE = 'SP-PLASTECH';

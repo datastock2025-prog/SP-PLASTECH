@@ -11,7 +11,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
-import { useApprovalRequests, useDecideApprovalRequest, useMe } from '../../features/identity/useIdentity';
+import { useApprovalRequests, useDecideApprovalRequest, useMe } from '../../modules/identity/useIdentity';
 
 export interface ApprovalPanelProps {
   entityType: string;

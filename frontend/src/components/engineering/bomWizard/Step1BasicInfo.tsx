@@ -3,7 +3,7 @@ import { ManufacturingBomWizardState } from './types';
 import { ItemMaster } from '../../../types';
 import { ItemAutocompleteInput } from './ItemAutocompleteInput';
 import { masterDataGovernanceService } from '../../../services/masterDataGovernanceService';
-import { adminEventBus } from '../../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import {
   Sparkles,
   Edit3,

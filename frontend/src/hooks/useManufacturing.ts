@@ -1,3 +1,2 @@
-// SP-PLASTECH ERP — Manufacturing Domain Hooks (Phase 11 Re-export)
-// Single Source of Truth: frontend/apps/web/src/modules/manufacturing/api/useManufacturing.ts
-export * from '../../apps/web/src/modules/manufacturing/api/useManufacturing';
+// Single Source of Truth: Canonical TanStack Query hook in domain module.
+export * from '../modules/manufacturing/api/useManufacturing';

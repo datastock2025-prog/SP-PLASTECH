@@ -1,8 +1,9 @@
+import { procurementReportsRoutes } from './reportsRoutes.js';
 import { z } from 'zod';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { registerResourceRoutes } from '../../core/resource.js';
-import { withDrizzleTx } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { ctx } from '../../core/query.js';
 import { writeAudit } from '../../core/audit.js';
@@ -15,7 +16,7 @@ import {
   purchaseOrders,
   purchaseRequisitions,
   suppliers,
-} from '../../schema/erp.js';
+} from '../../schema/business.js';
 
 export function procurementRoutes(r: any) {
   // 1. Supplier Master
@@ -312,4 +313,5 @@ export function procurementRoutes(r: any) {
   r.get('/procurement/summary', can('read', 'PurchaseOrder'), procurementSummaryHandler);
   r.get('/purchase-orders/summary', can('read', 'PurchaseOrder'), procurementSummaryHandler);
   r.get('/purchase_orders/summary', can('read', 'PurchaseOrder'), procurementSummaryHandler);
+  procurementReportsRoutes(r);
 }

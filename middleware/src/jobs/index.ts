@@ -1,6 +1,6 @@
-import { PgBoss } from 'pg-boss';
+import type { PgBoss } from 'pg-boss';
 import { config } from '../config.js';
-import { getDrizzle, schema } from '../db.js';
+import { getDrizzle, schema } from '../database.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { processReportJob } from '../modules/document-hub/worker.js';
 
@@ -11,6 +11,11 @@ export async function getJobBoss(): Promise<PgBoss | null> {
   if (!config.databaseUrl || process.env.DISABLE_PG_BOSS === 'true' || process.env.NODE_ENV === 'test') return null;
 
   try {
+    // Lazy-load pg-boss only when the queue is actually enabled. pg-boss pulls in
+    // optional observability peer deps (e.g. @opentelemetry/api) at module load;
+    // a static import would crash the whole server on boot if any are absent,
+    // even though the queue is optional and unrelated to core request handling.
+    const { PgBoss } = await import('pg-boss');
     const boss = new PgBoss({
       connectionString: config.databaseUrl,
       schema: process.env.PG_BOSS_SCHEMA || 'pgboss',

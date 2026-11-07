@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { getDrizzle, schema } from '../../db.js';
+import { getDrizzle, schema } from '../../database.js';
 import { eq, and } from 'drizzle-orm';
 import { documentReportJobs, generatedDocuments } from '../../schema/documentHub.js';
 import { fetchOeeProductionSlices } from './reports/oeeQuery.js';

@@ -4,8 +4,10 @@ import { ApiResponse, RequestOptions } from '../types/api.types';
 export const apiClient = {
   async get<T = any>(url: string, options?: RequestOptions): Promise<ApiResponse<T>> {
     const res = await http.get<any>(url, {
+      ...options,
       params: options?.params as any,
       headers: options?.headers as any,
+      signal: options?.signal,
     });
     const data = res && typeof res === 'object' && 'data' in res ? res.data : res;
     return {
@@ -17,8 +19,10 @@ export const apiClient = {
 
   async post<T = any>(url: string, data?: any, options?: RequestOptions): Promise<ApiResponse<T>> {
     const res = await http.post<any>(url, data, {
+      ...options,
       params: options?.params as any,
       headers: options?.headers as any,
+      signal: options?.signal,
     });
     const payload = res && typeof res === 'object' && 'data' in res ? res.data : res;
     return {
@@ -30,8 +34,10 @@ export const apiClient = {
 
   async put<T = any>(url: string, data?: any, options?: RequestOptions): Promise<ApiResponse<T>> {
     const res = await http.put<any>(url, data, {
+      ...options,
       params: options?.params as any,
       headers: options?.headers as any,
+      signal: options?.signal,
     });
     const payload = res && typeof res === 'object' && 'data' in res ? res.data : res;
     return {
@@ -43,8 +49,10 @@ export const apiClient = {
 
   async patch<T = any>(url: string, data?: any, options?: RequestOptions): Promise<ApiResponse<T>> {
     const res = await http.patch<any>(url, data, {
+      ...options,
       params: options?.params as any,
       headers: options?.headers as any,
+      signal: options?.signal,
     });
     const payload = res && typeof res === 'object' && 'data' in res ? res.data : res;
     return {
@@ -56,8 +64,10 @@ export const apiClient = {
 
   async delete<T = any>(url: string, options?: RequestOptions): Promise<ApiResponse<T>> {
     await http.delete<any>(url, {
+      ...options,
       params: options?.params as any,
       headers: options?.headers as any,
+      signal: options?.signal,
     });
     return {
       data: null as any,

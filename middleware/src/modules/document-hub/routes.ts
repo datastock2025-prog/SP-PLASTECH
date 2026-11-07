@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { getDrizzle } from '../../db.js';
+import { getDrizzle } from '../../database.js';
 import { eq, and, desc } from 'drizzle-orm';
 import { documentReportJobs, generatedDocuments } from '../../schema/documentHub.js';
 import { getJobBoss } from '../../jobs/index.js';
@@ -9,7 +9,7 @@ import { fetchOeeProductionSlices } from './reports/oeeQuery.js';
 import { buildOeeReportPayload } from './reports/oeeCalculator.js';
 import { getDocumentStorage } from './storage.js';
 import { OeeReportFilterSchema } from './types.js';
-import { createAuth } from '../../auth.js';
+import { createAuth } from '../identity/auth.js';
 
 export const documentHubRoutes = new Hono<{ Variables: { user: any } }>();
 const auth = createAuth();

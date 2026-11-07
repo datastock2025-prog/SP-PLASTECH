@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
-import { AppError, can, wrap } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { AppError, can, wrap } from '../../middleware/index.js';
 import { registerResourceRoutes } from '../../core/resource.js';
 import { ctx } from '../../core/query.js';
 import { writeAudit } from '../../core/audit.js';
 import { patchRow, type ScopedTable } from '../../core/query.js';
-import { billOfMaterials, bomLines, items } from '../../schema/erp.js';
+import { billOfMaterials, bomLines, items } from '../../schema/business.js';
 import * as zod from '../../schema/zod.js';
 
 export function engineeringRoutes(r: any) {
@@ -22,18 +22,8 @@ export function engineeringRoutes(r: any) {
     updateSchema: zod.bomUpdateSchema,
   });
 
-  // Backward compatibility alias for migration
-  registerResourceRoutes(r, '/bill_of_materials', {
-    subject: 'BillOfMaterial',
-    table: 'bill_of_materials',
-    columns: ['id', 'item_code', 'bom_version', 'status', 'lines', 'created_by', 'updated_by', 'plant_id', 'version', 'created_at', 'updated_at'],
-    searchColumns: ['item_code', 'status', 'bom_version'],
-    filterColumns: ['item_code', 'status', 'bom_version', 'plant_id'],
-    sortAllowlist: ['created_at', 'updated_at', 'item_code', 'status'],
-    createSchema: zod.bomCreateSchema,
-    updateSchema: zod.bomUpdateSchema,
-  });
-
+  // Short alias used by the planning module (/boms). The snake_case
+  // `/bill_of_materials` alias was dropped — no client calls it.
   registerResourceRoutes(r, '/boms', {
     subject: 'BillOfMaterial',
     table: 'bill_of_materials',

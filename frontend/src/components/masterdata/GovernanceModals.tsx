@@ -22,7 +22,7 @@ import {
   MasterDataChangeRecord,
   MasterDataGovernancePermissions,
 } from '../../services/masterDataGovernanceService';
-import { adminEventBus } from '../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 
 /* =========================================================================
    TASK 3: POSTGRESQL SECURE AUDIT & CHANGE HISTORY MODAL

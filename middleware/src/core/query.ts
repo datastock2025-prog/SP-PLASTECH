@@ -14,7 +14,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
 import { AppError } from './errors.js';
 import { decodeCursor, encodeCursor } from './pagination.js';
-import { idempotencyKeys } from '../schema/erp.js';
+import { idempotencyKeys } from '../schema/business.js';
 import { createHash, randomUUID } from 'node:crypto';
 
 type Db = NodePgDatabase<any>;
@@ -321,12 +321,23 @@ const PROTECTED = new Set(['id', 'tenant_id', 'version', 'created_at', 'updated_
 
 /** snake_case body → drizzle values. Unknown and protected fields are dropped, strings trimmed. */
 export function toValues(table: PgTable, data: Record<string, unknown>): Row {
-  const { propByDb } = columnMaps(table);
+  const { propByDb, byDb } = columnMaps(table);
   const out: Row = {};
   for (const [k, v] of Object.entries(data ?? {})) {
     const prop = propByDb.get(k);
     if (!prop || PROTECTED.has(k) || v === undefined) continue;
-    out[prop] = typeof v === 'string' ? v.trim() : v;
+    const col = byDb.get(k) as any;
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (col && (col.columnType === 'PgTimestamp' || col.dataType === 'date')) {
+        const parsedDate = new Date(trimmed);
+        out[prop] = isNaN(parsedDate.getTime()) ? trimmed : parsedDate;
+      } else {
+        out[prop] = trimmed;
+      }
+    } else {
+      out[prop] = v;
+    }
   }
   return out;
 }

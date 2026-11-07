@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { eq, and, isNull, desc, asc, gt, sql } from 'drizzle-orm';
-import { withDrizzleTx, schema } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx, schema } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { ctx } from '../../core/query.js';
 import { idCondition, snakeSelect, type ScopedTable } from '../../core/query.js';

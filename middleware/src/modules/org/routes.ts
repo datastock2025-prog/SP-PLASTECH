@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { eq, and, isNull, asc, sql } from 'drizzle-orm';
-import { withDrizzleTx, schema } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx, schema } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { ctx } from '../../core/query.js';
 import { mapPlant } from './service.js';
@@ -28,6 +28,56 @@ export function orgRoutes(r: any) {
     });
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
     res.json({ data: rows });
+  }));
+
+  r.post('/roles', can('create', 'Role'), wrap(async (req, res) => {
+    const a = req.actor!;
+    const b = z.object({
+      code: str(40).transform((v) => v.toUpperCase()),
+      name: str(120),
+      description: optStr(255),
+      permissions: z.array(z.object({
+        action: z.string(),
+        subject: z.string(),
+        fields: z.array(z.string()).optional(),
+        conditions: z.record(z.string(), z.any()).optional(),
+        inverted: z.boolean().optional(),
+        reason: z.string().optional(),
+      })).default([]),
+    }).strict().parse(req.body);
+
+    const created = await withDrizzleTx(ctx(a), async (tx, c) => {
+      const [existing] = await tx
+        .select({ id: schema.roles.id })
+        .from(schema.roles)
+        .where(and(eq(schema.roles.tenantId, a.tenantId), eq(schema.roles.code, b.code), isNull(schema.roles.deletedAt)));
+      if (existing) throw new AppError(409, 'DUPLICATE_ROLE', `Role with code ${b.code} already exists`);
+
+      const [row] = await tx
+        .insert(schema.roles)
+        .values({
+          tenantId: a.tenantId,
+          code: b.code,
+          name: b.name,
+          description: b.description,
+          permissions: b.permissions,
+          isSystem: false,
+        })
+        .returning();
+
+      await writeAudit(c, {
+        tenantId: a.tenantId,
+        entityType: 'role',
+        entityId: row.id,
+        action: 'CREATE',
+        performedBy: a.userId,
+        newValues: row,
+        ip: a.ip,
+      });
+      return row;
+    });
+
+    res.status(201).json({ data: created });
   }));
 
   // ---------- RBAC Matrix & Governance (Protocol 1C) ----------

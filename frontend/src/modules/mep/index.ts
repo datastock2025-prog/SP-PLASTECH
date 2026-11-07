@@ -21,7 +21,7 @@ export {
   MepPlumbingWaterView,
   MepHvacCleanroomView,
   MepWorkOrdersView,
-} from '../../../apps/web/src/modules/maintenance';
+} from '../maintenance';
 
 export {
   INITIAL_MEP_EQUIPMENT,

@@ -32,7 +32,7 @@ import {
   APPROVED_SUPPLIERS_CATALOG,
   STANDARD_FG_BOM_MATRIX,
 } from '../../services/procurement/bomExplosionService';
-import { adminEventBus } from '../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 
 interface Props {
   pr: PurchaseRequisition;

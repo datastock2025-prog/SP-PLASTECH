@@ -41,7 +41,7 @@ import {
 import { NAVIGATION_GROUPS, NavGroupDef, NavItemDef } from '../data/sidebarNavigationData';
 import { useWorkspaceRbac } from '../hooks/useWorkspaceRbac';
 import { AuthUser } from '../types';
-import { useMe } from '../features/identity/useIdentity';
+import { useMe } from '../modules/identity/useIdentity';
 
 interface HomeViewProps {
   onNavigate: (view: string, param?: any) => void;

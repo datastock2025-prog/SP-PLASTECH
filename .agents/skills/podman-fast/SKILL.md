@@ -17,6 +17,7 @@ This skill provides the enterprise standard cheat sheet for managing local Podma
 | **Stream Live Logs** | `npm run dev:podman:logs` | Live | Follow combined log streams for db, api, and web. |
 | **Restart Backend Only** | `podman restart sp-plastech-dev-api-1` | ~1s | Force re-executing backend process without compose teardown. |
 | **Production Build** | `podman compose -f compose.prod.yaml build` | Clean | Creates sealed, read-only, non-root release images. |
+| **Optimized Direct Run** | `podman run -it --rm -p 3000:3000 -p 4000:4000 -v .:/app:z -v /app/node_modules -w /app --name sp-plastech-dev node:22-alpine sh -c "npm install && npm run dev --prefix frontend -- --host 0.0.0.0 --force"` | **< 2s** | Direct container launch with anonymous node_modules volume, SELinux :z flag, and forced pre-bundle invalidation. |
 
 ---
 

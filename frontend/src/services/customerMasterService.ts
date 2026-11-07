@@ -23,7 +23,7 @@ export interface CustomerMasterRecord {
   segment?: string;
   createdOn?: string;
 }
-import { adminEventBus } from './adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { memoryStorage } from '../shared/memoryStore';
 
 const STORAGE_KEY = 'reboot_erp_customer_master_catalog';

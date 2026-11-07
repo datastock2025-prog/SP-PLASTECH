@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ManufacturingBomWizardState } from './types';
 import { RoutingResourceDetail } from '../../../types';
 import { masterDataGovernanceService } from '../../../services/masterDataGovernanceService';
-import { adminEventBus } from '../../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { systemSettingsService } from '../../../services/systemSettingsService';
 import {
   Factory,

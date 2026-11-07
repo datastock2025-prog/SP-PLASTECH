@@ -1,12 +1,13 @@
 import { extractClientIp } from './core/ip.js';
+import { z } from 'zod';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { etag } from 'hono/etag';
 import { config } from './config.js';
-import { createAuth } from './auth.js';
-import { migrate } from './migrate.js';
-import { bootstrap } from './bootstrap.js';
+import { createAuth } from './modules/identity/auth.js';
+import { migrate } from './schemaMigrations.js';
+import { bootstrap } from './db/firstRunSetup.js';
 import { buildRouter } from './routes.js';
 import { mapErrorToResponse } from './core/errors.js';
 import { streamSSE } from 'hono/streaming';
@@ -27,9 +28,18 @@ export function buildApp(_sqlText?: string) {
   const app = new Hono();
 
   app.use('*', requestLoggingMiddleware());
-  app.use('*', secureHeaders());
+  app.use('*', secureHeaders({
+    xFrameOptions: 'DENY',
+    xContentTypeOptions: 'nosniff',
+    referrerPolicy: 'strict-origin-when-cross-origin',
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      frameAncestors: ["'none'"],
+      connectSrc: ["'self'", ...config.trustedOrigins],
+    },
+  }));
   app.use('/api/*', etag());
-  app.use('/api/*', cors({ origin: (o) => (config.trustedOrigins.includes(o) ? o : null), credentials: true }));
+  app.use('/api/*', cors({ origin: (o) => (config.trustedOrigins.includes(o) ? o : null), credentials: true, maxAge: 86400 }));
   app.use('/api/*', async (c, next) => {
     await next();
     if (!c.res.headers.has('Cache-Control')) {
@@ -67,7 +77,7 @@ export function buildApp(_sqlText?: string) {
   app.get('/api/health', async (c) => {
     const t0 = performance.now();
     try {
-      const { getDrizzle } = await import('./db.js');
+      const { getDrizzle } = await import('./database.js');
       const { sql } = await import('drizzle-orm');
       await getDrizzle().select({ one: sql`1` }).from(sql`(VALUES (1))`);
       const dur = Math.round((performance.now() - t0) * 10) / 10;
@@ -82,7 +92,7 @@ export function buildApp(_sqlText?: string) {
   const readinessCheck = async (c: any) => {
     const t0 = performance.now();
     try {
-      const { getDrizzle } = await import('./db.js');
+      const { getDrizzle } = await import('./database.js');
       const { sql } = await import('drizzle-orm');
       await getDrizzle().select({ one: sql`1` }).from(sql`(VALUES (1))`);
       const dur = Math.round((performance.now() - t0) * 10) / 10;
@@ -101,7 +111,7 @@ export function buildApp(_sqlText?: string) {
     if (!config.setupToken || !safeEqual(token, config.setupToken)) {
       return c.json({ error: { code: 'FORBIDDEN', message: 'Setup is disabled or the token is invalid' } }, 403);
     }
-    const { verifySchemaVersion } = await import('./migrate.js');
+    const { verifySchemaVersion } = await import('./schemaMigrations.js');
     const schemaVersion = await verifySchemaVersion();
     const { tenantId } = await bootstrap();
     return c.json({ data: { status: 'provisioned', tenantId, schemaVersion } });
@@ -127,6 +137,38 @@ export function buildApp(_sqlText?: string) {
     } catch {
       return c.json({ data: { recorded: false } }, 400);
     }
+  });
+
+  // Edge Input Validation for sign-in payloads (Security Checklist Item 9)
+  const IDENTIFIER_CHAR_REGEX = /^[a-zA-Z0-9._%+-@]+$/;
+
+  const signInPayloadSchema = z.object({
+    username: z.string().trim().min(3).max(100).regex(IDENTIFIER_CHAR_REGEX, 'Username contains invalid characters').optional(),
+    email: z.string().trim().max(100).email().optional(),
+    password: z.string().min(10, 'Password must be at least 10 characters').max(128),
+  }).refine((data) => Boolean(data.username || data.email), {
+    message: 'Username or email must be between 3 and 100 characters.',
+    path: ['identifier'],
+  });
+
+  app.post('/api/auth/sign-in/*', async (c, next) => {
+    try {
+      const rawBody = await c.req.raw.clone().json();
+      const parsed = signInPayloadSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return c.json({
+          error: {
+            code: 'INVALID_CREDENTIALS_FORMAT',
+            message: issue?.message || 'Invalid credentials format.',
+            details: parsed.error.issues,
+          },
+        }, 400);
+      }
+    } catch {
+      return c.json({ error: { code: 'INVALID_PAYLOAD', message: 'Malformed JSON payload.' } }, 400);
+    }
+    await next();
   });
 
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw));

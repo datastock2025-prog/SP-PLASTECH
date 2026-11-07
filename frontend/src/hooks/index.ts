@@ -21,6 +21,7 @@ export * from './useDashboard';
 export * from './useAdmin';
 export * from './useAnalytics';
 export * from './useDebounce';
+export * from './useDelayedFlag';
 export * from './usePagination';
 export * from './usePaginatedQuery';
 export * from './useEnterpriseDataGrid';

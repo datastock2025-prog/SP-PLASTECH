@@ -18,6 +18,7 @@ services:
     volumes: [ pgdata:/var/lib/postgresql/data:Z ]
     healthcheck: { test: [ "CMD-SHELL", "pg_isready -U erp" ], interval: 5s, retries: 10 }
 
+  # Runs schema migrations as the OWNER (erp) — the only role with DDL rights.
   migrate:
     image: ghcr.io/amacneil/dbmate
     command: --migrations-dir /db/migrations --wait up
@@ -25,32 +26,75 @@ services:
     volumes: [ "./db/migrations:/db/migrations:ro,Z" ]
     depends_on: { db: { condition: service_healthy } }
 
+  # Grants the least-privilege runtime role (app_user) a login + password.
+  # The role itself (and its DML-only grants) is created by the migration above;
+  # this step only enables LOGIN so the API can connect as app_user.
+  db-init:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      PGPASSWORD: ${DEV_DB_PASSWORD:-erp_local_only}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-app_local_only}
+    command:
+      - sh
+      - -c
+      - >-
+        psql -h db -U erp -d erp -v ON_ERROR_STOP=1 -c
+        "ALTER ROLE app_user WITH LOGIN PASSWORD '$$APP_DB_PASSWORD';"
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
   api:
     image: sp-plastech-dev-api:latest
     build: { context: ./middleware, dockerfile: Dockerfile, target: dev }
     command: npm run dev
+    # Static IP so the web container can reach the API even when Podman's
+    # aardvark-dns fails to resolve the `api` service name (a known flaky
+    # behaviour on Windows/WSL that made the Vite /api proxy hang and the
+    # login boot gate appear stuck). Paired with web.extra_hosts below.
+    networks:
+      default:
+        ipv4_address: 10.89.2.11
     environment:
-      DATABASE_URL: postgres://erp:${DEV_DB_PASSWORD:-erp_local_only}@db:5432/erp
-      AUTH_DATABASE_URL: postgres://erp:${DEV_DB_PASSWORD:-erp_local_only}@db:5432/erp
+      # Runtime connects as the least-privilege role (app_user): DML only, no DDL.
+      # Migrations run separately as the owner (erp) via the `migrate` service.
+      DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:-app_local_only}@db:5432/erp
+      AUTH_DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:-app_local_only}@db:5432/erp
       AUTH_PORT: "4000"
       PORT: "4000"
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sp_plastech_dev_auth_secret_local_only_2026}
+      # Background job queue (pg-boss) is optional infrastructure. In the local dev
+      # stack it is disabled: its workers open their own DB connections and, on a
+      # small Podman VM, time out and starve the request pool — which made /me take
+      # 20s+ and the login boot gate appear to hang. Enable only when testing jobs.
+      DISABLE_PG_BOSS: "true"
+      # Single source of truth: the repo .env value. The fallback MUST match .env so a
+      # fresh `compose up` and the host dev server never diverge (a divergent secret
+      # breaks JWT/JWKS decryption and surfaces as a 500 on /me).
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sp_plastech_dev_secret_key_reboot_2026_safe_local}
       AUTH_TRUSTED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@spplastech.com}
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-Plas!Tech#Boot91}
       BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-System Administrator}
     ports: [ "4000:4000" ]
+    # Enterprise dev volume strategy: bind-mount ONLY source + config, never the
+    # whole /app. Mounting all of /app would shadow the image's node_modules and
+    # force an anonymous `/app/node_modules` volume — which is opaque, leaks on
+    # every run, and goes stale the moment a dependency is added (the cause of
+    # the "Failed to resolve dependency" Vite errors). By mounting source only,
+    # the image's freshly-installed node_modules is always authoritative.
     volumes:
-      - "./middleware:/app:Z"
-      - "/app/node_modules"
+      - "./middleware/src:/app/src:Z"
+      - "./middleware/scripts:/app/scripts:Z"
+      - "./middleware/sql:/app/sql:Z"
+      - "./middleware/package.json:/app/package.json:Z"
+      - "./middleware/tsconfig.json:/app/tsconfig.json:Z"
+      - "./middleware/drizzle.config.ts:/app/drizzle.config.ts:Z"
     healthcheck:
       test: [ "CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 5s
-    depends_on: { migrate: { condition: service_completed_successfully } }
+    depends_on: { db-init: { condition: service_completed_successfully } }
 
   web:
     image: sp-plastech-dev-web:latest
@@ -59,12 +103,36 @@ services:
     environment:
       BACKEND_URL: http://api:4000
       VITE_API_URL: http://localhost:3000
+    # Pin `api` in /etc/hosts so the Vite /api proxy never depends on Podman's
+    # flaky aardvark-dns (which intermittently returns NXDOMAIN for service
+    # names on Windows/WSL, hanging /me and freezing the login boot gate).
+    extra_hosts:
+      - "api:10.89.2.11"
     ports: [ "3000:3000" ] # Vite proxies /api to the api service
+    # Same enterprise strategy as `api`: mount source + config only, never the
+    # whole /workspace. This keeps the image's root and frontend node_modules
+    # authoritative and removes the two anonymous node_modules volumes that used
+    # to go stale and break Vite dependency resolution.
     volumes:
-      - ".:/workspace:Z"
-      - "/workspace/node_modules"
-      - "/workspace/frontend/node_modules"
+      - "./frontend/src:/workspace/frontend/src:Z"
+      - "./frontend/components:/workspace/frontend/components:Z"
+      - "./frontend/lib:/workspace/frontend/lib:Z"
+      - "./frontend/packages:/workspace/frontend/packages:Z"
+      - "./frontend/tests:/workspace/frontend/tests:Z"
+      - "./frontend/index.html:/workspace/frontend/index.html:Z"
+      - "./frontend/vite.config.ts:/workspace/frontend/vite.config.ts:Z"
+      - "./frontend/tsconfig.json:/workspace/frontend/tsconfig.json:Z"
+      - "./frontend/package.json:/workspace/frontend/package.json:Z"
+      - "./package.json:/workspace/package.json:Z"
+      - "./.env:/workspace/.env:Z"
     depends_on: { api: { condition: service_healthy } }
+
+networks:
+  default:
+    name: sp-plastech-dev_default
+    ipam:
+      config:
+        - subnet: 10.89.2.0/24
 
 volumes:
   pgdata:

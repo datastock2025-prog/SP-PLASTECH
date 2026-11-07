@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { withDrizzleTx, schema } from '../../db.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx, schema } from '../../database.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import { ctx } from '../../core/query.js';
 import { itemRepository } from './items.repository.js';
 
@@ -261,15 +261,27 @@ export function masterdataRoutes(r: any) {
 
   // ── 2-Layer Direct Drizzle Item Routes (SSOT, zero CRUD reflection) ──
 
-  // GET /items — paginated item catalog
+  // GET /items — paginated item catalog (supports ?lean=true for BFF ViewModel projection)
   r.get(
     '/items',
     can('read', 'Item'),
     wrap(async (req, res) => {
       const a = req.actor! as Actor;
+      const q = req.query as Record<string, any>;
+      const isLean = q.lean === 'true' || q.lean === true;
+      const opts = {
+        ...q,
+        // Query params arrive as strings; coerce the boolean flags explicitly.
+        excludeRejected: q.excludeRejected === 'true' || q.excludeRejected === true,
+        // Release gate: downstream screens pass releasedOnly=true.
+        releasedOnly: q.releasedOnly === 'true' || q.releasedOnly === true,
+      };
       const result = await withDrizzleTx(
         ctx(a),
-        async (tx) => itemRepository.findPaginated(tx, a.tenantId, req.query),
+        async (tx) =>
+          isLean
+            ? itemRepository.findLeanPaginated(tx, a.tenantId, opts)
+            : itemRepository.findPaginated(tx, a.tenantId, opts),
         { readOnly: true }
       );
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
@@ -391,6 +403,103 @@ export function masterdataRoutes(r: any) {
         });
       }
       res.json({ data: (result as any).updated });
+    })
+  );
+
+  // POST /items/:id/submit-approval — create the approval request that gates release.
+  // Resolves the active ITEM_MASTER workflow, opens a PENDING request, and flips the
+  // item to approval='pending' so it is withheld from downstream screens until decided.
+  r.post(
+    '/items/:id/submit-approval',
+    can('update', 'Item'),
+    wrap(async (req, res) => {
+      const a = req.actor! as Actor;
+      const idOrCode = req.params.id;
+      const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 300) : null;
+
+      const result = await withDrizzleTx(ctx(a), async (tx) => {
+        // Resolve the item (UUID or code).
+        const item = UUID_REGEX.test(idOrCode)
+          ? (await itemRepository.findById(tx, a.tenantId, idOrCode)) ||
+            (await itemRepository.findByCode(tx, a.tenantId, idOrCode))
+          : await itemRepository.findByCode(tx, a.tenantId, idOrCode);
+        if (!item) return { notFound: true } as const;
+
+        // Resolve the active ITEM workflow (entity_type = 'ITEM_MASTER').
+        const [workflow] = await tx
+          .select()
+          .from(schema.approvalWorkflows)
+          .where(
+            and(
+              eq(schema.approvalWorkflows.tenantId, a.tenantId),
+              eq(schema.approvalWorkflows.entityType, 'ITEM_MASTER'),
+              isNull(schema.approvalWorkflows.deletedAt)
+            )
+          )
+          .orderBy(asc(schema.approvalWorkflows.code))
+          .limit(1);
+        if (!workflow) return { noWorkflow: true } as const;
+
+        // Reuse an existing PENDING request for this item instead of duplicating.
+        const [existing] = await tx
+          .select({ id: schema.approvalRequests.id })
+          .from(schema.approvalRequests)
+          .where(
+            and(
+              eq(schema.approvalRequests.tenantId, a.tenantId),
+              eq(schema.approvalRequests.entityType, 'ITEM_MASTER'),
+              eq(schema.approvalRequests.entityId, item.code),
+              eq(schema.approvalRequests.status, 'PENDING'),
+              isNull(schema.approvalRequests.deletedAt)
+            )
+          )
+          .limit(1);
+
+        let requestId = existing?.id;
+        if (!requestId) {
+          const [reqRow] = await tx
+            .insert(schema.approvalRequests)
+            .values({
+              tenantId: a.tenantId,
+              workflowId: workflow.id,
+              entityType: 'ITEM_MASTER',
+              entityId: item.code,
+              metadata: { itemName: item.name, note },
+              requestedBy: a.userId,
+            })
+            .returning();
+          requestId = reqRow.id;
+        }
+
+        // Withhold the item from downstream screens until the request is decided.
+        await tx
+          .update(schema.items)
+          .set({ approval: 'pending', status: 'inactive', updatedAt: new Date() })
+          .where(and(eq(schema.items.tenantId, a.tenantId), eq(schema.items.id, item.id)));
+
+        await tx.insert(schema.auditLogs).values({
+          tenantId: a.tenantId,
+          entityType: 'item',
+          entityId: item.code,
+          action: 'SUBMIT_APPROVAL',
+          changedFields: ['approval', 'status'],
+          oldValues: { approval: item.approval, status: item.status },
+          newValues: { approval: 'pending', status: 'inactive', requestId },
+          performedBy: a.userId,
+        });
+
+        return { requestId, itemCode: item.code } as const;
+      });
+
+      if ((result as any).notFound) {
+        return res.status(404).json({ error: { code: 'NOT_FOUND', message: `Item '${idOrCode}' not found` } });
+      }
+      if ((result as any).noWorkflow) {
+        return res.status(409).json({
+          error: { code: 'NO_WORKFLOW', message: 'No active ITEM_MASTER approval workflow is configured' },
+        });
+      }
+      res.status(201).json({ data: result });
     })
   );
 

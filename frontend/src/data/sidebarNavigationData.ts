@@ -290,6 +290,7 @@ export const NAVIGATION_GROUPS: NavGroupDef[] = [
       { id: 'nav-proc-risk', label: 'Supplier Risk & Compliance', view: 'supplierRisk', icon: 'ShieldAlert', subGroup: 'Sourcing' },
       { id: 'nav-proc-contracts', label: 'Supplier Contracts & Blanket POs', view: 'supplierContracts', icon: 'Layers', subGroup: 'Sourcing' },
       { id: 'nav-proc-prices', label: 'Supplier Price Lists', view: 'supplierPriceList', icon: 'DollarSign', subGroup: 'Sourcing' },
+      { id: 'nav-proc-reports-hub', label: 'Purchase & Vendor Analytics Engine', view: 'purchaseReportsHub', icon: 'BarChart3', badge: '18 Reports', badgeColor: 'bg-emerald-600', subGroup: 'Sourcing' },
     ],
   },
   {

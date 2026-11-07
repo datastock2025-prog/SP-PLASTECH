@@ -85,28 +85,28 @@ services:
 
   api:
     image: sp-plastech-dev-api:latest
-    build: { context: ./middleware, dockerfile: Dockerfile.dev }
+    build: { context: ./middleware, dockerfile: Dockerfile, target: dev }
     command: npm run dev
     environment:
       DATABASE_URL: postgres://erp:${DEV_DB_PASSWORD:-erp_local_only}@db:5432/erp
       PORT: "4000"
     ports: [ "4000:4000" ]
     volumes:
-      - "./middleware:/app:Z"
-      - "/app/node_modules"
+      - "./middleware/src:/app/src:Z"
+      - "./middleware/package.json:/app/package.json:Z"
     depends_on: { db: { condition: service_healthy } }
 
   web:
     image: sp-plastech-dev-web:latest
-    build: { context: ., dockerfile: containers/frontend.Dockerfile }
+    build: { context: ., dockerfile: containers/frontend.Dockerfile, target: dev }
     command: npm run dev
     environment:
       BACKEND_URL: http://api:4000
       VITE_API_URL: http://localhost:3000
     ports: [ "3000:3000" ]
     volumes:
-      - ".:/workspace:Z"
-      - "/workspace/node_modules"
+      - "./frontend/src:/workspace/frontend/src:Z"
+      - "./frontend/package.json:/workspace/frontend/package.json:Z"
       - "/workspace/frontend/node_modules"
     depends_on: { api: { condition: service_started } }
 

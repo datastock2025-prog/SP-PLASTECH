@@ -16,7 +16,7 @@ function walk(dir) {
   return results;
 }
 
-const files = walk(path.resolve('apps/web/src/modules'));
+const files = walk(path.resolve('frontend/src/modules'));
 const missing = [];
 const importRegex = /(?:import|export)\s+.*?from\s+['"](.*?)['"]/g;
 

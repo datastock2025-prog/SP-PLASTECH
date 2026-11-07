@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { registerResourceRoutes } from '../../core/resource.js';
 import { sql } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
+import { withDrizzleTx } from '../../database.js';
 import { patchRow, type ScopedTable } from '../../core/query.js';
-import { breakdownTickets } from '../../schema/erp.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { breakdownTickets } from '../../schema/business.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import * as zod from '../../schema/zod.js';
 

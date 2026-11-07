@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useSearchCatalog } from '../../features/identity/useIdentity';
+import { useSearchCatalog } from '../../modules/identity/useIdentity';
 import {
   Search,
   Command,
@@ -48,6 +48,68 @@ interface GlobalCommandPaletteProps {
   currentModuleTitle?: string;
 }
 
+const SEARCH_SCOPES = [
+  'Global',
+  'Current Module',
+  'Work Orders',
+  'Items & Resin',
+  'Machines & Presses',
+  'Batches & Lots',
+  'Quality & NCRs',
+  'Purchase & Sales',
+  'Settings & Admin',
+] as const;
+
+// Comprehensive master catalog for search (hoisted to module scope so it is allocated once, not per render)
+const MASTER_SEARCH_DATASET: CommandResultItem[] = [
+  // Modules
+  { id: 'MOD-01', code: 'PROD-MES', title: 'Injection Molding Execution (MES)', subtitle: 'Real-time press monitoring, cycle times, cavity count', type: 'module', module: 'Production', targetView: 'mfgDash' },
+  { id: 'MOD-02', code: 'BOM-ENG', title: 'Mold & Recipe BOM Engineering', subtitle: 'Multi-level BOMs, resin %, masterbatch ratio', type: 'module', module: 'Engineering', targetView: 'bomList' },
+  { id: 'MOD-03', code: 'QC-LAB', title: 'Quality SPC & Lab Inspections', subtitle: 'MFI testing, CMM scans, tensile strength, NCRs', type: 'module', module: 'Quality', targetView: 'qualityDash' },
+  { id: 'MOD-04', code: 'WH-SILO', title: 'Raw Material Silo & Resin Warehouse', subtitle: 'Virgin polymers, regrind stock, lot traceability', type: 'module', module: 'Warehouse', targetView: 'stockOverview' },
+  { id: 'MOD-05', code: 'ADM-CFG', title: 'Admin & Operations Control Center', subtitle: 'Plant branches, machine work centers, reason codes', type: 'module', module: 'Administration', targetView: 'adminDashboard' },
+  { id: 'MOD-06', code: 'HR-HUB', title: 'HR Workforce & Shift Rosters', subtitle: 'Operator skills, 3-shift rotation, overtime tracking', type: 'module', module: 'HR', targetView: 'hrCommandCenter' },
+
+  // Records: Work Orders
+  { id: 'WO-101', code: 'WO-2026-0412', title: 'Bumper Grille Fascia PP-T20', subtitle: 'Engel 650T Press • Target: 1,200 Pcs • Cavity: 2', type: 'record', module: 'Production', statusBadge: { text: 'Running', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: '10 mins ago', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0412' } },
+  { id: 'WO-102', code: 'WO-2026-0415', title: 'Medical Vial Polypropylene Natural', subtitle: 'Fanuc Roboshot 100T • Target: 50,000 Pcs • Cleanroom', type: 'record', module: 'Production', statusBadge: { text: 'Scheduled', color: 'bg-blue-100 text-blue-800' }, lastUpdated: '1 hour ago', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0415' } },
+  { id: 'WO-103', code: 'WO-2026-0409', title: 'Auto Battery Casing HDPE Impact Grade', subtitle: 'Toshiba 450T • Target: 3,500 Pcs • 4-Cavity Die', type: 'record', module: 'Production', statusBadge: { text: 'Completed', color: 'bg-slate-100 text-slate-700' }, lastUpdated: 'Yesterday', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0409' } },
+
+  // Records: Items
+  { id: 'ITM-01', code: 'RM-PP-CP01', title: 'Polypropylene Impact Copolymer (MFI 12)', subtitle: 'Sabic PP 579S • Density 0.905 g/cm³ • Stock: 18,400 KG', type: 'record', module: 'Item Master', statusBadge: { text: 'Available', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Today', targetView: 'itemList', targetParam: { code: 'RM-PP-CP01' } },
+  { id: 'ITM-02', code: 'MB-BLK-04', title: 'Black Masterbatch High-Jetness 40%', subtitle: 'Polyone Micro-dispersed Carbon Black • Stock: 850 KG', type: 'record', module: 'Item Master', statusBadge: { text: 'Low Stock', color: 'bg-amber-100 text-amber-800' }, lastUpdated: 'Today', targetView: 'itemList', targetParam: { code: 'MB-BLK-04' } },
+  { id: 'ITM-03', code: 'FG-BUMP-01', title: 'Molded Automotive Front Grille Assembly', subtitle: 'Approved IATF OEM Part • Stock: 420 Sets', type: 'record', module: 'Item Master', statusBadge: { text: 'Available', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: '3 hours ago', targetView: 'itemList', targetParam: { code: 'FG-BUMP-01' } },
+
+  // Records: Machines
+  { id: 'MC-01', code: 'IMM-ENGEL-650', title: 'Engel Victory 650T Injection Press', subtitle: 'Tie-Bar-Less • OPC-UA Live • OEE: 88.4% • Hydraulic', type: 'record', module: 'Machines', statusBadge: { text: 'In Production', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Active Now', targetView: 'adminMachines' },
+  { id: 'MC-02', code: 'IMM-HAITIAN-450', title: 'Haitian Mars II 450T Servo Hydraulic', subtitle: 'Mold MLD-AUTO-09 • Cycle Time: 34.2s • Temp 230°C', type: 'record', module: 'Machines', statusBadge: { text: 'In Production', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Active Now', targetView: 'adminMachines' },
+  { id: 'MC-03', code: 'IMM-KM-350', title: 'KraussMaffei CX 350-1400 Hybrid', subtitle: 'Barrel Purging in Progress • Work Center WC-MOLD-03', type: 'record', module: 'Machines', statusBadge: { text: 'Downtime', color: 'bg-rose-100 text-rose-800' }, lastUpdated: '5 mins ago', targetView: 'adminMachines' },
+
+  // Records: Batches & Lots
+  { id: 'LOT-01', code: 'LOT-2026-0814', title: 'PP Resin Lot Sabic Jamnagar #RIL-9921', subtitle: '25 MT Inwarded • Moisture: 0.02% • Approved by QC', type: 'record', module: 'Warehouse', statusBadge: { text: 'Released', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Sep 04', targetView: 'stockOverview' },
+  { id: 'LOT-02', code: 'LOT-2026-0819', title: 'Molded Grille Lot #LOT-0819 Cavity 1-2', subtitle: '1,200 Pcs • Traceable to WO-2026-0412', type: 'record', module: 'Production', statusBadge: { text: 'Quarantine', color: 'bg-amber-100 text-amber-800' }, lastUpdated: 'Sep 05', targetView: 'ncrList' },
+
+  // Records: Quality & NCR
+  { id: 'NCR-01', code: 'NCR-2026-0041', title: 'Sink Marks on Bumper Trim Ribs', subtitle: 'Cavity #3 Pressure Drop • Hold Qty: 84 Pcs', type: 'record', module: 'Quality', statusBadge: { text: 'Under Review', color: 'bg-rose-100 text-rose-800' }, lastUpdated: '45 mins ago', targetView: 'ncrList' },
+
+  // Actions & Shortcuts
+  { id: 'ACT-01', code: 'ACT-WO-NEW', title: 'Quick Create Work Order', subtitle: 'Launch fast production work order creation modal', type: 'action', module: 'Production', targetView: '__QUICK_WO__' },
+  { id: 'ACT-02', code: 'ACT-DT-LOG', title: 'Record Machine Downtime', subtitle: 'Log stop reason: mold change, heater band, barrel purge', type: 'action', module: 'Production', targetView: '__QUICK_DOWNTIME__' },
+  { id: 'ACT-03', code: 'ACT-NCR-NEW', title: 'Create Non-Conformance Report', subtitle: 'Immediately hold suspect polymer batches or defect parts', type: 'action', module: 'Quality', targetView: '__QUICK_NCR__' },
+  { id: 'ACT-04', code: 'ACT-GRN-NEW', title: 'Receive Polymer Goods (GRN)', subtitle: 'Record supplier delivery with tare weighbridge ticket', type: 'action', module: 'Warehouse', targetView: '__QUICK_GRN__' },
+  { id: 'ACT-05', code: 'ACT-STOCK', title: 'Check Silo & Bin Inventory Levels', subtitle: 'Instant silo capacity gauge and resin bag balance', type: 'action', module: 'Warehouse', targetView: '__QUICK_STOCK__' },
+
+  // Reports
+  { id: 'RPT-01', code: 'RPT-OEE', title: 'Overall Equipment Effectiveness (OEE) Report', subtitle: 'Availability, Performance, and Quality analytics across all presses', type: 'report', module: 'Production', targetView: 'mfgDash' },
+  { id: 'RPT-02', code: 'RPT-SCRAP', title: 'Polymer Scrap & Purge Analysis', subtitle: 'Scrap % by resin type, runner weight, and startup lumps', type: 'report', module: 'Quality', targetView: 'qualityDash' },
+
+  // Settings
+  { id: 'SET-01', code: 'SET-REASON', title: 'Reason Code Configuration', subtitle: 'Configure downtime, scrap, defect, and MRB codes', type: 'setting', module: 'Admin', targetView: 'adminReasonCodes' },
+  { id: 'SET-02', code: 'SET-PLANT', title: 'Multi-Plant & Branch Configuration', subtitle: 'Manage Injection, Blow Molding, and Compounding units', type: 'setting', module: 'Admin', targetView: 'adminPlantSettings' },
+  { id: 'SET-03', code: 'SET-WORKFLOW', title: 'Approval Workflows & Thresholds', subtitle: 'Configure multi-tier authorization for PO, WO, and scrap', type: 'setting', module: 'Admin', targetView: 'adminApprovalWorkflowConfig' },
+  { id: 'SET-04', code: 'SET-QA-CONFIG', title: 'Quick Actions Administration', subtitle: 'Configure action pins, role permissions, and usage analytics', type: 'setting', module: 'Admin', targetView: 'adminQuickActionsConfig' },
+];
+
 export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   isOpen,
   onClose,
@@ -61,69 +123,10 @@ export const GlobalCommandPalette: React.FC<GlobalCommandPaletteProps> = ({
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { data: dbSearchResults = [] } = useSearchCatalog(query);
+  const { data: dbSearchResults = [] } = useSearchCatalog(isOpen ? query : '');
 
-  const searchScopes = [
-    'Global',
-    'Current Module',
-    'Work Orders',
-    'Items & Resin',
-    'Machines & Presses',
-    'Batches & Lots',
-    'Quality & NCRs',
-    'Purchase & Sales',
-    'Settings & Admin',
-  ];
-
-  // Comprehensive master catalog for search
-  const masterSearchDataset: CommandResultItem[] = [
-    // Modules
-    { id: 'MOD-01', code: 'PROD-MES', title: 'Injection Molding Execution (MES)', subtitle: 'Real-time press monitoring, cycle times, cavity count', type: 'module', module: 'Production', targetView: 'mfgDash' },
-    { id: 'MOD-02', code: 'BOM-ENG', title: 'Mold & Recipe BOM Engineering', subtitle: 'Multi-level BOMs, resin %, masterbatch ratio', type: 'module', module: 'Engineering', targetView: 'bomList' },
-    { id: 'MOD-03', code: 'QC-LAB', title: 'Quality SPC & Lab Inspections', subtitle: 'MFI testing, CMM scans, tensile strength, NCRs', type: 'module', module: 'Quality', targetView: 'qualityDash' },
-    { id: 'MOD-04', code: 'WH-SILO', title: 'Raw Material Silo & Resin Warehouse', subtitle: 'Virgin polymers, regrind stock, lot traceability', type: 'module', module: 'Warehouse', targetView: 'stockOverview' },
-    { id: 'MOD-05', code: 'ADM-CFG', title: 'Admin & Operations Control Center', subtitle: 'Plant branches, machine work centers, reason codes', type: 'module', module: 'Administration', targetView: 'adminDashboard' },
-    { id: 'MOD-06', code: 'HR-HUB', title: 'HR Workforce & Shift Rosters', subtitle: 'Operator skills, 3-shift rotation, overtime tracking', type: 'module', module: 'HR', targetView: 'hrCommandCenter' },
-
-    // Records: Work Orders
-    { id: 'WO-101', code: 'WO-2026-0412', title: 'Bumper Grille Fascia PP-T20', subtitle: 'Engel 650T Press • Target: 1,200 Pcs • Cavity: 2', type: 'record', module: 'Production', statusBadge: { text: 'Running', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: '10 mins ago', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0412' } },
-    { id: 'WO-102', code: 'WO-2026-0415', title: 'Medical Vial Polypropylene Natural', subtitle: 'Fanuc Roboshot 100T • Target: 50,000 Pcs • Cleanroom', type: 'record', module: 'Production', statusBadge: { text: 'Scheduled', color: 'bg-blue-100 text-blue-800' }, lastUpdated: '1 hour ago', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0415' } },
-    { id: 'WO-103', code: 'WO-2026-0409', title: 'Auto Battery Casing HDPE Impact Grade', subtitle: 'Toshiba 450T • Target: 3,500 Pcs • 4-Cavity Die', type: 'record', module: 'Production', statusBadge: { text: 'Completed', color: 'bg-slate-100 text-slate-700' }, lastUpdated: 'Yesterday', targetView: 'mfgJobCard', targetParam: { id: 'WO-2026-0409' } },
-
-    // Records: Items
-    { id: 'ITM-01', code: 'RM-PP-CP01', title: 'Polypropylene Impact Copolymer (MFI 12)', subtitle: 'Sabic PP 579S • Density 0.905 g/cm³ • Stock: 18,400 KG', type: 'record', module: 'Item Master', statusBadge: { text: 'Available', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Today', targetView: 'itemList', targetParam: { code: 'RM-PP-CP01' } },
-    { id: 'ITM-02', code: 'MB-BLK-04', title: 'Black Masterbatch High-Jetness 40%', subtitle: 'Polyone Micro-dispersed Carbon Black • Stock: 850 KG', type: 'record', module: 'Item Master', statusBadge: { text: 'Low Stock', color: 'bg-amber-100 text-amber-800' }, lastUpdated: 'Today', targetView: 'itemList', targetParam: { code: 'MB-BLK-04' } },
-    { id: 'ITM-03', code: 'FG-BUMP-01', title: 'Molded Automotive Front Grille Assembly', subtitle: 'Approved IATF OEM Part • Stock: 420 Sets', type: 'record', module: 'Item Master', statusBadge: { text: 'Available', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: '3 hours ago', targetView: 'itemList', targetParam: { code: 'FG-BUMP-01' } },
-
-    // Records: Machines
-    { id: 'MC-01', code: 'IMM-ENGEL-650', title: 'Engel Victory 650T Injection Press', subtitle: 'Tie-Bar-Less • OPC-UA Live • OEE: 88.4% • Hydraulic', type: 'record', module: 'Machines', statusBadge: { text: 'In Production', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Active Now', targetView: 'adminMachines' },
-    { id: 'MC-02', code: 'IMM-HAITIAN-450', title: 'Haitian Mars II 450T Servo Hydraulic', subtitle: 'Mold MLD-AUTO-09 • Cycle Time: 34.2s • Temp 230°C', type: 'record', module: 'Machines', statusBadge: { text: 'In Production', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Active Now', targetView: 'adminMachines' },
-    { id: 'MC-03', code: 'IMM-KM-350', title: 'KraussMaffei CX 350-1400 Hybrid', subtitle: 'Barrel Purging in Progress • Work Center WC-MOLD-03', type: 'record', module: 'Machines', statusBadge: { text: 'Downtime', color: 'bg-rose-100 text-rose-800' }, lastUpdated: '5 mins ago', targetView: 'adminMachines' },
-
-    // Records: Batches & Lots
-    { id: 'LOT-01', code: 'LOT-2026-0814', title: 'PP Resin Lot Sabic Jamnagar #RIL-9921', subtitle: '25 MT Inwarded • Moisture: 0.02% • Approved by QC', type: 'record', module: 'Warehouse', statusBadge: { text: 'Released', color: 'bg-emerald-100 text-emerald-800' }, lastUpdated: 'Sep 04', targetView: 'stockOverview' },
-    { id: 'LOT-02', code: 'LOT-2026-0819', title: 'Molded Grille Lot #LOT-0819 Cavity 1-2', subtitle: '1,200 Pcs • Traceable to WO-2026-0412', type: 'record', module: 'Production', statusBadge: { text: 'Quarantine', color: 'bg-amber-100 text-amber-800' }, lastUpdated: 'Sep 05', targetView: 'ncrList' },
-
-    // Records: Quality & NCR
-    { id: 'NCR-01', code: 'NCR-2026-0041', title: 'Sink Marks on Bumper Trim Ribs', subtitle: 'Cavity #3 Pressure Drop • Hold Qty: 84 Pcs', type: 'record', module: 'Quality', statusBadge: { text: 'Under Review', color: 'bg-rose-100 text-rose-800' }, lastUpdated: '45 mins ago', targetView: 'ncrList' },
-
-    // Actions & Shortcuts
-    { id: 'ACT-01', code: 'ACT-WO-NEW', title: 'Quick Create Work Order', subtitle: 'Launch fast production work order creation modal', type: 'action', module: 'Production', targetView: '__QUICK_WO__' },
-    { id: 'ACT-02', code: 'ACT-DT-LOG', title: 'Record Machine Downtime', subtitle: 'Log stop reason: mold change, heater band, barrel purge', type: 'action', module: 'Production', targetView: '__QUICK_DOWNTIME__' },
-    { id: 'ACT-03', code: 'ACT-NCR-NEW', title: 'Create Non-Conformance Report', subtitle: 'Immediately hold suspect polymer batches or defect parts', type: 'action', module: 'Quality', targetView: '__QUICK_NCR__' },
-    { id: 'ACT-04', code: 'ACT-GRN-NEW', title: 'Receive Polymer Goods (GRN)', subtitle: 'Record supplier delivery with tare weighbridge ticket', type: 'action', module: 'Warehouse', targetView: '__QUICK_GRN__' },
-    { id: 'ACT-05', code: 'ACT-STOCK', title: 'Check Silo & Bin Inventory Levels', subtitle: 'Instant silo capacity gauge and resin bag balance', type: 'action', module: 'Warehouse', targetView: '__QUICK_STOCK__' },
-
-    // Reports
-    { id: 'RPT-01', code: 'RPT-OEE', title: 'Overall Equipment Effectiveness (OEE) Report', subtitle: 'Availability, Performance, and Quality analytics across all presses', type: 'report', module: 'Production', targetView: 'mfgDash' },
-    { id: 'RPT-02', code: 'RPT-SCRAP', title: 'Polymer Scrap & Purge Analysis', subtitle: 'Scrap % by resin type, runner weight, and startup lumps', type: 'report', module: 'Quality', targetView: 'qualityDash' },
-
-    // Settings
-    { id: 'SET-01', code: 'SET-REASON', title: 'Reason Code Configuration', subtitle: 'Configure downtime, scrap, defect, and MRB codes', type: 'setting', module: 'Admin', targetView: 'adminReasonCodes' },
-    { id: 'SET-02', code: 'SET-PLANT', title: 'Multi-Plant & Branch Configuration', subtitle: 'Manage Injection, Blow Molding, and Compounding units', type: 'setting', module: 'Admin', targetView: 'adminPlantSettings' },
-    { id: 'SET-03', code: 'SET-WORKFLOW', title: 'Approval Workflows & Thresholds', subtitle: 'Configure multi-tier authorization for PO, WO, and scrap', type: 'setting', module: 'Admin', targetView: 'adminApprovalWorkflowConfig' },
-    { id: 'SET-04', code: 'SET-QA-CONFIG', title: 'Quick Actions Administration', subtitle: 'Configure action pins, role permissions, and usage analytics', type: 'setting', module: 'Admin', targetView: 'adminQuickActionsConfig' },
-  ];
+  const searchScopes = SEARCH_SCOPES;
+  const masterSearchDataset = MASTER_SEARCH_DATASET;
 
   // Filter based on query and active scope
   const filteredResults = masterSearchDataset.filter((item) => {

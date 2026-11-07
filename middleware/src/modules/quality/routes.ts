@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { and, desc, eq } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
-import { auditLogs, qcInspections } from '../../schema/erp.js';
+import { auditLogs, qcInspections } from '../../schema/business.js';
 import * as zod from '../../schema/zod.js';
 import { findOne, insertRow, listPage, softDelete, updateRow, withIdempotency, type ScopedTable } from '../../core/query.js';
 

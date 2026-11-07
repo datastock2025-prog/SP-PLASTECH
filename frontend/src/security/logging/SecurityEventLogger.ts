@@ -25,6 +25,27 @@ class SecurityEventLoggerClass {
     actorId?: string,
     tenantId?: string
   ): SecurityEvent {
+    // Respect user privacy consent: suppress non-critical telemetry if user opted out
+    if (severity !== 'CRITICAL' && typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('erp_cookie_consent_v1') || sessionStorage.getItem('erp_cookie_consent_v1');
+        if (raw && JSON.parse(raw).analytics === false) {
+          return {
+            id: 'suppressed',
+            timestamp: new Date().toISOString(),
+            type,
+            eventType: type,
+            severity,
+            actorId: actorId || 'current_user',
+            tenantId: tenantId || 'tenant_default',
+            ip: 'client_local',
+            userAgent: '',
+            details: details || {},
+          };
+        }
+      } catch {}
+    }
+
     const event: SecurityEvent = {
       id: `sec_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
       timestamp: new Date().toISOString(),

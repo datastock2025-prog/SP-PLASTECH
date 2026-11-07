@@ -1,3 +1,2 @@
-// Single Source of Truth re-export: ensures both frontend/src/services/* and
-// frontend/apps/web/src/modules/masterdata/api/* share the exact same singleton instance & methods.
-export * from '../../apps/web/src/modules/masterdata/api/masterDataGovernanceService';
+// Single Source of Truth: masterDataGovernanceService from masterdata module.
+export * from '../modules/masterdata/api/masterDataGovernanceService';

@@ -1,5 +1,5 @@
 import type { Next, Req as Request, Res as Response } from '../router.js';
-import type { Action, Subject } from '../ability.js';
+import type { Action, Subject } from '../core/ability.js';
 import { AppError } from '../core/errors.js';
 
 export const can = (action: Action, subject: Subject) => (req: Request, _res: Response, next: Next) => {

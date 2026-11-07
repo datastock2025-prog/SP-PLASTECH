@@ -2,10 +2,10 @@
   "cookies": [
     {
       "name": "better-auth.session_token",
-      "value": "rHOSO3FiCYUvVRAOvXFS6XvGPJFBoqVT.yFZRPiEfqE8gIXiGtZdsteuLFFExr51GU1cDZJazA0g%3D",
+      "value": "Tev9gpE2KNSXwXmzaBaWGoCqcACXxJu9.eqoK2hrS3loHzo8WzfGYjgoZbJSyazT1pZkBuYL3Q48%3D",
       "domain": "127.0.0.1",
       "path": "/",
-      "expires": 1792376939.931,
+      "expires": 1794057599.793194,
       "httpOnly": true,
       "secure": false,
       "sameSite": "Lax"

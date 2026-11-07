@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pre-commit secret guard.
+# Blocks commits that stage .env / key / credential files or obvious secrets.
+# Enable once per clone:  git config core.hooksPath .githooks
+node scripts/check-no-secrets.cjs || exit 1

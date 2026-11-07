@@ -20,13 +20,23 @@ export interface ChangeEvent {
 
 type Sub = { tenantId: string; send: (e: ChangeEvent) => void };
 
-const subs = new Set<Sub>();
+// Indexed by tenantId so a change fans out only to that tenant's subscribers
+// (O(subscribers-of-tenant) instead of O(all-subscribers)).
+const subsByTenant = new Map<string, Set<Sub>>();
 
 export function subscribe(tenantId: string, send: Sub['send']): () => void {
   const s = { tenantId, send };
-  subs.add(s);
+  let set = subsByTenant.get(tenantId);
+  if (!set) {
+    set = new Set();
+    subsByTenant.set(tenantId, set);
+  }
+  set.add(s);
   return () => {
-    subs.delete(s);
+    const current = subsByTenant.get(tenantId);
+    if (!current) return;
+    current.delete(s);
+    if (current.size === 0) subsByTenant.delete(tenantId);
   };
 }
 
@@ -48,9 +58,10 @@ export function dispatchChange(payload: string | undefined, fromExternal = false
   }
   if (!e?.tenant_id || !e.table) return;
 
-  // Deliver to local SSE connections for the target tenant
-  for (const s of subs) {
-    if (s.tenantId === e.tenant_id) s.send(e);
+  // Deliver to local SSE connections for the target tenant only
+  const tenantSubs = subsByTenant.get(e.tenant_id);
+  if (tenantSubs) {
+    for (const s of tenantSubs) s.send(e);
   }
 
   // Forward to distributed bus if incoming from local Postgres and broadcaster is registered

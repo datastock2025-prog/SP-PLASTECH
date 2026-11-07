@@ -1,9 +1,9 @@
 import { registerResourceRoutes } from '../../core/resource.js';
 import * as zod from '../../schema/zod.js';
-import { withDrizzleTx } from '../../db.js';
+import { withDrizzleTx } from '../../database.js';
 import { insertRow, type ScopedTable } from '../../core/query.js';
-import { attendanceRecords } from '../../schema/erp.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { attendanceRecords } from '../../schema/business.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { z } from 'zod';
 

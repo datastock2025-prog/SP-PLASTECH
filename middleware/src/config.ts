@@ -56,7 +56,7 @@ const read = (rawEnv: Record<string, any>) => {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
-    databaseUrl: String(rawEnv.HYPERDRIVE?.connectionString ?? merged.AUTH_DATABASE_URL ?? merged.DATABASE_URL ?? merged.SUPABASE_DATABASE_URL ?? ''),
+    databaseUrl: String(merged.AUTH_DATABASE_URL ?? merged.DATABASE_URL ?? merged.SUPABASE_DATABASE_URL ?? ''),
     embeddedPgPort: Number(merged.EMBEDDED_PG_PORT ?? 54329),
     tenantCode: String(merged.TENANT_CODE ?? 'SP-PLASTECH'),
     tenantName: String(merged.TENANT_NAME ?? 'SP-PLASTECH Polymer Solutions'),
@@ -75,6 +75,56 @@ export const config = { root: '', ...read(typeof process !== 'undefined' ? proce
 export function configure(rawEnv: Record<string, any>) {
   Object.assign(config, read(rawEnv));
   if (!config.secret) throw new Error('BETTER_AUTH_SECRET is required');
+  assertDatabaseTarget();
+}
+
+// Hosts that are only ever valid for a local development database.
+const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'db', 'host.containers.internal', 'host.docker.internal']);
+
+/** Extract the hostname from a postgres connection string, or null if unparseable. */
+function dbHost(connectionString: string): string | null {
+  if (!connectionString) return null;
+  try {
+    // postgres://user:pass@host:port/db  ->  host
+    const withoutScheme = connectionString.replace(/^[a-z]+:\/\//i, '');
+    const afterCreds = withoutScheme.includes('@') ? withoutScheme.split('@').pop()! : withoutScheme;
+    const hostPort = afterCreds.split('/')[0];
+    const host = hostPort.split(':')[0];
+    return host ? host.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Phase 3 — dev/prod database guard.
+ *
+ * Prevents the two most dangerous misconfigurations:
+ *   - a local dev build pointing at a remote/production database, and
+ *   - a production build pointing at a local/dev database.
+ *
+ * Set ALLOW_REMOTE_DB_IN_DEV=true to deliberately override the dev check
+ * (e.g. when testing against a staging database from a laptop).
+ */
+export function assertDatabaseTarget(): void {
+  const host = dbHost(config.databaseUrl);
+  if (!host) return; // no DB configured (e.g. embedded Postgres) — nothing to guard
+
+  const isLocal = LOCAL_DB_HOSTS.has(host);
+
+  if (config.isProd && isLocal) {
+    throw new Error(
+      `Refusing to start: production build is pointed at a local database host '${host}'. ` +
+        `Set DATABASE_URL to the production database.`,
+    );
+  }
+
+  if (!config.isProd && !isLocal && process.env.ALLOW_REMOTE_DB_IN_DEV !== 'true') {
+    throw new Error(
+      `Refusing to start: development build is pointed at a non-local database host '${host}'. ` +
+        `Local dev must use the Podman database. Set ALLOW_REMOTE_DB_IN_DEV=true to override.`,
+    );
+  }
 }
 
 export function resolveDevSecret(): string {

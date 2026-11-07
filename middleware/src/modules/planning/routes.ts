@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { registerResourceRoutes } from '../../core/resource.js';
 import * as zod from '../../schema/zod.js';
-import { withDrizzleTx } from '../../db.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import {
   salesOrders,
@@ -14,7 +14,7 @@ import {
   items,
   purchaseRequisitions,
   mrpRuns,
-} from '../../schema/erp.js';
+} from '../../schema/business.js';
 
 export function planningRoutes(r: any) {
   const mrpRunConfig = {

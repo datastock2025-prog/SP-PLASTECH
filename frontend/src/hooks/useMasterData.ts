@@ -1,3 +1,2 @@
-// SP-PLASTECH ERP — MasterData Domain Hooks (SSOT Re-export)
-// Single Source of Truth: frontend/apps/web/src/modules/masterdata/api/useMasterData.ts
-export * from '../../apps/web/src/modules/masterdata/api/useMasterData';
+// Single Source of Truth: Canonical TanStack Query hook in domain module.
+export * from '../modules/masterdata/api/useMasterData';

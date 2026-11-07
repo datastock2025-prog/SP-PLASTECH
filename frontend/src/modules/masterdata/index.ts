@@ -1,8 +1,37 @@
 // ============================================================================
-// DOMAIN MODULE: MASTER DATA (Items, BOMs, Machines)
-// Modular Monolithic Architecture — Reboot ERP
+// MASTERDATA MODULE: PUBLIC API
+// Modular Monolithic Architecture â€” apps/web/src/modules/masterdata/index.ts
 // ============================================================================
 
-export { MasterDataViews, CreateItemWizardModal } from '../../../apps/web/src/modules/masterdata';
-export { initialItems, initialMachines, initialBoms } from '../../data/initialData';
-export type { ItemMaster, MachineMaster, BomMaster } from '../../types';
+export { MasterDataViews, masterDataRoutes } from './routes';
+
+export {
+  useItems,
+  useItemCount,
+  usePaginatedItems,
+  useItemCatalogStats,
+  useSaveItem,
+  useDeleteItem,
+  useApproveItem,
+  useRejectItem,
+  useBulkImportItems,
+  useMoldTools,
+  useWarehouses,
+  useCreateWarehouse,
+  useCreateWarehouseBin,
+  useSuppliers,
+  useCreateSupplier,
+  usePlants,
+  useGovernanceAuditHistory,
+  useGovernanceChangeRequests,
+} from './api/useMasterData';
+export { masterDataGovernanceService } from './api/masterDataGovernanceService';
+
+export type {
+  ItemContract,
+  UpdateItemContract,
+} from '@/packages/contracts/masterdata';
+export type {
+  CreateItemFormValues,
+  UpdateItemFormValues,
+} from './model/masterDataSchemas';

@@ -1,1 +1,1 @@
-export * from '../../../apps/web/src/modules/identity/api/AuthProvider';
+export * from '../../modules/identity/api/AuthProvider';

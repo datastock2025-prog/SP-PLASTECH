@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { withDrizzleTx, RequestContext } from '../../../db.js';
+import { withDrizzleTx, RequestContext } from '../../../database.js';
 import type { OeeReportFilters, RawOeeProductionSlice } from '../types.js';
 
 export async function fetchOeeProductionSlices(

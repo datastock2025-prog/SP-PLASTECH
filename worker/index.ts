@@ -1,5 +1,5 @@
 import { buildApp } from '../middleware/src/app.js';
-import { identitySql } from '../middleware/src/identitySql.js';
+import { identitySql } from '../middleware/src/modules/identity/identitySql.js';
 import { configure, config } from '../middleware/src/config.js';
 import { createPool, setGlobalPool } from '../middleware/src/db.js';
 

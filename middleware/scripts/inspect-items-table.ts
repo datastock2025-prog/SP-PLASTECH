@@ -1,4 +1,4 @@
-import { pool } from '../src/db.js';
+import { pool } from '../src/database.js';
 
 async function main() {
   const r = await pool.query(`

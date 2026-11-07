@@ -125,14 +125,7 @@ export const PaginatedItemsResponseSchema = z.object({
 export type PaginatedItemsResponse = z.infer<typeof PaginatedItemsResponseSchema>;
 
 // ============================================================================
-// 3. TYPED DATA ENDPOINTS (Provider-Agnostic with Direct Database Bridge)
-// ============================================================================
-
-export const ITEM_LEAN_SELECT_COLUMNS =
-  'id, code, name, category, entity_type, unit, stock, min_stock, max_stock, reorder_point, cost, selling_price, approval, status, created_at, updated_at';
-
-// ============================================================================
-// 4. ENGINEERING BOM ENDPOINTS (Strict Schema & Direct PostgreSQL Bridge)
+// 3. ENGINEERING BOM ENDPOINTS (Strict Schema & Direct PostgreSQL Bridge)
 // ============================================================================
 
 export const BomSchema = z.object({
@@ -150,8 +143,6 @@ export const BomSchema = z.object({
 }).passthrough();
 
 export type BomDto = z.infer<typeof BomSchema>;
-
-export const BOM_SELECT_COLUMNS = 'id, item_code, bom_version, version, status, lines, created_at, updated_at';
 
 function unpackBomRow(row: any): BomDto {
   const rawLines = Array.isArray(row.lines)

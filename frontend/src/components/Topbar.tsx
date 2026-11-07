@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Search,
   Bell,
@@ -53,11 +53,17 @@ import {
 } from 'lucide-react';
 import { AuthUser } from '../types';
 import { INITIAL_QUICK_ACTIONS, QuickActionItem } from '../data/quickActionsData';
-import { GlobalCommandPalette } from './common/GlobalCommandPalette';
-import { QuickActionModal } from './common/QuickActionModal';
 import { SecurityIndicators } from '../security';
-import { useMe } from '../features/identity/useIdentity';
-import { usePlantScope, setAllPlantsScope } from '../features/identity/plantScope';
+import { useQuery } from '@tanstack/react-query';
+import { useMe } from '../modules/identity/useIdentity';
+import { usePlantScope, setAllPlantsScope } from '../modules/identity/plantScope';
+
+const GlobalCommandPalette = React.lazy(() =>
+  import('./common/GlobalCommandPalette').then((m) => ({ default: m.GlobalCommandPalette }))
+);
+const QuickActionModal = React.lazy(() =>
+  import('./common/QuickActionModal').then((m) => ({ default: m.QuickActionModal }))
+);
 
 export interface PlantEntity {
   id: string;
@@ -196,7 +202,7 @@ export const INITIAL_PENDING_TASKS_LIST = [
   { id: 'TSK-05', title: 'Sign Off Night Shift C Overtime Sheets', module: 'HR', record: 'OT-2026-33', due: 'Today, 11:30', priority: 'Low', status: 'Pending Approval' },
 ];
 
-export const Topbar: React.FC<TopbarProps> = ({
+export const Topbar: React.FC<TopbarProps> = React.memo(({
   breadcrumbs,
   searchQuery,
   onSearchChange,
@@ -209,7 +215,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   onToggleSidebar,
   onPlantChange,
   onRoleChange,
-  showToast = (_msg: string) => {},
+  showToast = (_msg: string) => { },
   canGoBack = false,
   canGoForward = false,
   onGoBack,
@@ -253,7 +259,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   const activePlantId = meData?.activePlantId ?? '';
   const [plantSearchTerm, setPlantSearchTerm] = useState('');
   const [currentLang, setCurrentLang] = useState('EN');
-  
+
   // Theme & Display Density State
   const [activeTheme, setActiveTheme] = useState<'light' | 'dark' | 'system' | 'high_contrast'>(() => {
     return (typeof window !== 'undefined' ? (sessionStorage.getItem('sp_theme') as any) : null) || 'light';
@@ -261,26 +267,6 @@ export const Topbar: React.FC<TopbarProps> = ({
   const [activeDensity, setActiveDensity] = useState<'compact' | 'standard' | 'comfortable'>(() => {
     return (typeof window !== 'undefined' ? (sessionStorage.getItem('sp_density') as any) : null) || 'standard';
   });
-
-  // Real-Time Backend API & Database Connection Status
-  const [isSyncConnected, setIsSyncConnected] = useState<boolean>(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
-  useEffect(() => {
-    const checkStatus = () => {
-      fetch('/api/health')
-        .then((res) => setIsSyncConnected(res.ok))
-        .catch(() => setIsSyncConnected(false));
-    };
-    checkStatus();
-    if (typeof window !== 'undefined') {
-      window.addEventListener('online', checkStatus);
-      window.addEventListener('offline', () => setIsSyncConnected(false));
-      const interval = setInterval(checkStatus, 30000);
-      return () => {
-        window.removeEventListener('online', checkStatus);
-        clearInterval(interval);
-      };
-    }
-  }, []);
 
   const [pinnedActionIds, setPinnedActionIds] = useState<string[]>(() => {
     try {
@@ -294,10 +280,58 @@ export const Topbar: React.FC<TopbarProps> = ({
   const [activeNotificationTab, setActiveNotificationTab] = useState<'all' | 'approvals' | 'alerts' | 'tasks' | 'system'>('all');
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
 
-  // Interactive Live Tasks & Notifications State
-  const [pendingTasks, setPendingTasks] = useState(INITIAL_PENDING_TASKS_LIST);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS_LIST);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(5);
+  // User initials: combine first letter of first word and first letter of second word
+  const userInitials = useMemo(() => {
+    const rawName = meData?.fullName || currentUser?.fullName || currentUser?.name || '';
+    if (!rawName.trim()) return 'SA';
+    const words = rawName.trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return rawName.slice(0, 2).toUpperCase();
+  }, [meData?.fullName, currentUser?.fullName, currentUser?.name]);
+
+  const avatarBg = useMemo(() => {
+    const color = (currentUser as any)?.avatarColor;
+    if (color && typeof color === 'string' && color.startsWith('#')) return color;
+    return '#0F8B8D';
+  }, [(currentUser as any)?.avatarColor]);
+
+  // Live Approvals Query (No more dummy mock data)
+  const { data: rawApprovalRequests = [] } = useQuery({
+    queryKey: ['live-approval-requests-pending'],
+    queryFn: async () => {
+      try {
+        const res = await fetch('/api/v1/approval-requests?status=PENDING', { credentials: 'include' });
+        if (!res.ok) return [];
+        const json = await res.json();
+        return Array.isArray(json?.data) ? json.data : [];
+      } catch {
+        return [];
+      }
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const [dismissedTaskIds, setDismissedTaskIds] = useState<string[]>([]);
+  const pendingTasks = useMemo(() => {
+    return (rawApprovalRequests || [])
+      .filter((r: any) => !dismissedTaskIds.includes(r.id))
+      .map((r: any) => ({
+        id: r.id,
+        title: `${r.workflow_name || 'Approval'}: ${r.entity_type} #${String(r.entity_id || r.id).slice(0, 8)}`,
+        module: r.entity_type || 'Governance',
+        record: r.entity_id || r.id,
+        due: r.created_at ? new Date(r.created_at).toLocaleDateString() : 'Today',
+        priority: 'Urgent',
+        status: r.status || 'PENDING',
+      }));
+  }, [rawApprovalRequests, dismissedTaskIds]);
+
+  // Live Notifications State (Starts clean with 0 unread alerts)
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const unreadNotifCount = notifications.filter((n) => !n.isRead).length;
 
   // Apply Theme to DOM & listen to external preference updates
   useEffect(() => {
@@ -404,13 +438,13 @@ export const Topbar: React.FC<TopbarProps> = ({
   };
   const currentEntity: PlantEntity = plantScope.isAll
     ? {
-        id: 'ALL',
-        code: 'ALL',
-        name: entities.length > 0 ? `All Plants (${entities.length})` : 'All Plants',
-        location: entities.length <= 3 ? entities.map((e) => e.code).join(', ') : `${entities.length} Facilities Combined`,
-        type: 'Plant',
-        userRole: '',
-      }
+      id: 'ALL',
+      code: 'ALL',
+      name: entities.length > 0 ? `All Plants (${entities.length})` : 'All Plants',
+      location: entities.length <= 3 ? entities.map((e) => e.code).join(', ') : `${entities.length} Facilities Combined`,
+      type: 'Plant',
+      userRole: '',
+    }
     : singleEntity;
 
   // Plant Switch Handler
@@ -436,7 +470,7 @@ export const Topbar: React.FC<TopbarProps> = ({
         if (typeof window !== 'undefined') {
           sessionStorage.setItem('sp_pinned_actions', JSON.stringify(updated));
         }
-      } catch {}
+      } catch { }
       showToast(prev.includes(actionId) ? 'Removed from favorites' : 'Pinned to favorites');
       return updated;
     });
@@ -457,27 +491,45 @@ export const Topbar: React.FC<TopbarProps> = ({
     }
   };
 
-  // Task Handlers
-  const handleApproveTask = (taskId: string, title: string) => {
-    setPendingTasks((prev) => prev.filter((t) => t.id !== taskId));
+  // Task Handlers (Live API execution)
+  const handleApproveTask = async (taskId: string, title: string) => {
+    setDismissedTaskIds((prev) => [...prev, taskId]);
+    try {
+      await fetch(`/api/v1/approval-requests/${taskId}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ decision: 'APPROVED', comment: 'Approved via Topbar action' }),
+      });
+    } catch {
+      // ignore
+    }
     showToast(`Approved & Completed: ${title}`);
   };
 
-  const handleRejectTask = (taskId: string, record: string) => {
-    setPendingTasks((prev) => prev.filter((t) => t.id !== taskId));
+  const handleRejectTask = async (taskId: string, record: string) => {
+    setDismissedTaskIds((prev) => [...prev, taskId]);
+    try {
+      await fetch(`/api/v1/approval-requests/${taskId}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ decision: 'REJECTED', comment: 'Rejected via Topbar action' }),
+      });
+    } catch {
+      // ignore
+    }
     showToast(`Rejected / Requested Revision for ${record}`);
   };
 
   const handleSnoozeTask = (taskId: string) => {
-    setPendingTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, due: 'In 2 hours (Snoozed)' } : t))
-    );
-    showToast(`Snoozed task ${taskId} for 2 hours`);
+    setDismissedTaskIds((prev) => [...prev, taskId]);
+    showToast(`Snoozed task ${taskId}`);
   };
 
   // Notification Handlers
   const handleMarkAllNotificationsRead = () => {
-    setUnreadNotifCount(0);
+    // read
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     showToast('All notifications marked as read');
   };
@@ -485,7 +537,7 @@ export const Topbar: React.FC<TopbarProps> = ({
   const handleDismissNotification = (notifId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     setNotifications((prev) => prev.filter((n) => n.id !== notifId));
-    setUnreadNotifCount((prev) => Math.max(0, prev - 1));
+    // dismissed
     showToast('Notification dismissed');
   };
 
@@ -520,9 +572,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   return (
     <header
       ref={topbarRef}
-      className={`h-auto min-h-[56px] xl:h-[60px] shrink-0 bg-white border-b border-[#E4E0D6] flex flex-wrap xl:flex-nowrap items-center justify-between px-2 sm:px-3 md:px-4 py-1.5 xl:py-0 gap-x-2 gap-y-1 relative z-30 select-none shadow-2xs w-full max-w-full min-w-0 ${
-        activeTheme === 'high_contrast' ? 'border-b-2 border-slate-950 bg-white font-semibold' : ''
-      }`}
+      className={`h-auto min-h-[56px] xl:h-[60px] shrink-0 bg-white border-b border-[#E4E0D6] flex flex-wrap xl:flex-nowrap items-center justify-between px-2 sm:px-3 md:px-4 py-1.5 xl:py-0 gap-x-2 gap-y-1 relative z-30 select-none shadow-2xs w-full max-w-full min-w-0 ${activeTheme === 'high_contrast' ? 'border-b-2 border-slate-950 bg-white font-semibold' : ''
+        }`}
     >
       {/* ======================================================== */}
       {/* LEFT ZONE: Logo, Hamburger, Plant Selector, Breadcrumbs  */}
@@ -574,9 +625,8 @@ export const Topbar: React.FC<TopbarProps> = ({
               </div>
             </div>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-transform shrink-0 ${
-                showPlantDropdown ? 'rotate-180' : ''
-              }`}
+              className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-transform shrink-0 ${showPlantDropdown ? 'rotate-180' : ''
+                }`}
             />
           </button>
 
@@ -610,9 +660,8 @@ export const Topbar: React.FC<TopbarProps> = ({
                   <div
                     onClick={handleSelectAllPlants}
                     data-testid="plant-scope-all"
-                    className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between gap-2.5 transition-all ${
-                      plantScope.isAll ? 'bg-teal-50/90 border border-teal-200 font-semibold shadow-2xs' : 'hover:bg-slate-50 border border-transparent'
-                    }`}
+                    className={`p-2.5 rounded-xl cursor-pointer flex items-center justify-between gap-2.5 transition-all ${plantScope.isAll ? 'bg-teal-50/90 border border-teal-200 font-semibold shadow-2xs' : 'hover:bg-slate-50 border border-transparent'
+                      }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -643,11 +692,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                     <div
                       key={entity.id}
                       onClick={() => handleSelectPlant(entity)}
-                      className={`pt-2 p-2 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-2 ${
-                        isActive
+                      className={`pt-2 p-2 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-2 ${isActive
                           ? 'bg-teal-50 border border-teal-200 text-teal-950 font-semibold'
                           : 'hover:bg-slate-50 text-slate-700'
-                      }`}
+                        }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -697,11 +745,10 @@ export const Topbar: React.FC<TopbarProps> = ({
             type="button"
             onClick={onGoBack}
             disabled={!canGoBack}
-            className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center ${
-              canGoBack
+            className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center ${canGoBack
                 ? 'hover:bg-white hover:text-indigo-700 hover:shadow-2xs cursor-pointer'
                 : 'opacity-30 cursor-not-allowed text-slate-400'
-            }`}
+              }`}
             title={canGoBack ? `Go back to: ${navHistory[historyIndex - 1]?.title || 'Previous Screen'}` : 'No previous screen in history'}
             aria-label="Go back to previous screen"
           >
@@ -713,11 +760,10 @@ export const Topbar: React.FC<TopbarProps> = ({
             type="button"
             onClick={onGoForward}
             disabled={!canGoForward}
-            className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center ${
-              canGoForward
+            className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center ${canGoForward
                 ? 'hover:bg-white hover:text-indigo-700 hover:shadow-2xs cursor-pointer'
                 : 'opacity-30 cursor-not-allowed text-slate-400'
-            }`}
+              }`}
             title={canGoForward ? `Go forward to: ${navHistory[historyIndex + 1]?.title || 'Next Screen'}` : 'No forward screen in history'}
             aria-label="Go forward to next screen"
           >
@@ -737,11 +783,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                 setShowHelpDropdown(false);
                 setShowUserMenu(false);
               }}
-              className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center gap-1 cursor-pointer ${
-                showHistoryDropdown
+              className={`p-1.5 rounded-lg text-slate-700 transition-all flex items-center justify-center gap-1 cursor-pointer ${showHistoryDropdown
                   ? 'bg-indigo-600 text-white shadow-2xs'
                   : 'hover:bg-white hover:text-indigo-700 hover:shadow-2xs'
-              }`}
+                }`}
               title="View Navigation History & Recently Opened Screens"
               aria-label="Navigation History"
             >
@@ -786,17 +831,15 @@ export const Topbar: React.FC<TopbarProps> = ({
                             setShowHistoryDropdown(false);
                             onJumpToHistoryIndex?.(idx);
                           }}
-                          className={`pt-1.5 p-2 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-2 text-xs ${
-                            isCurrent
+                          className={`pt-1.5 p-2 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-2 text-xs ${isCurrent
                               ? 'bg-indigo-50/90 border border-indigo-200 text-indigo-950 font-bold shadow-2xs'
                               : 'hover:bg-slate-50 text-slate-700'
-                          }`}
+                            }`}
                         >
                           <div className="min-w-0 flex items-center gap-2">
                             <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
-                                isCurrent ? 'bg-indigo-600 ring-4 ring-indigo-200' : 'bg-slate-300'
-                              }`}
+                              className={`w-2 h-2 rounded-full shrink-0 ${isCurrent ? 'bg-indigo-600 ring-4 ring-indigo-200' : 'bg-slate-300'
+                                }`}
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1078,13 +1121,12 @@ export const Topbar: React.FC<TopbarProps> = ({
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-slate-900 truncate">{task.title}</span>
                         <span
-                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 ${
-                            task.priority === 'Urgent'
+                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded shrink-0 ${task.priority === 'Urgent'
                               ? 'bg-rose-100 text-rose-800'
                               : task.priority === 'High'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-slate-200 text-slate-700'
-                          }`}
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
                         >
                           {task.priority}
                         </span>
@@ -1173,11 +1215,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                   <button
                     key={tab}
                     onClick={() => setActiveNotificationTab(tab)}
-                    className={`px-2.5 py-1 rounded-lg capitalize whitespace-nowrap transition-colors cursor-pointer ${
-                      activeNotificationTab === tab
+                    className={`px-2.5 py-1 rounded-lg capitalize whitespace-nowrap transition-colors cursor-pointer ${activeNotificationTab === tab
                         ? 'bg-[#14213D] text-white shadow-2xs'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     {tab}
                   </button>
@@ -1196,9 +1237,8 @@ export const Topbar: React.FC<TopbarProps> = ({
                     .map((notif) => (
                       <div
                         key={notif.id}
-                        className={`p-2.5 rounded-xl border-l-4 border shadow-2xs text-xs space-y-1 ${notif.color} ${
-                          notif.isRead ? 'opacity-70' : ''
-                        }`}
+                        className={`p-2.5 rounded-xl border-l-4 border shadow-2xs text-xs space-y-1 ${notif.color} ${notif.isRead ? 'opacity-70' : ''
+                          }`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-bold text-slate-900 truncate">{notif.title}</span>
@@ -1353,11 +1393,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                       setShowLanguageDropdown(false);
                       showToast(`Language set to ${lang.name}`);
                     }}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                      currentLang === lang.code
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${currentLang === lang.code
                         ? 'bg-teal-50 text-[#0F8B8D] font-bold'
                         : 'hover:bg-slate-100 text-slate-700'
-                    }`}
+                      }`}
                   >
                     <span className="flex items-center gap-2">
                       <span>{lang.flag}</span>
@@ -1419,11 +1458,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                         setActiveTheme(t.id as any);
                         showToast(`Theme switched to ${t.label}`);
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                        isActive
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${isActive
                           ? 'bg-teal-50 text-[#0F8B8D] font-bold'
                           : 'hover:bg-slate-100 text-slate-700'
-                      }`}
+                        }`}
                     >
                       <span className="flex items-center gap-2">
                         <Icon className="w-3.5 h-3.5" />
@@ -1456,11 +1494,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                         setActiveDensity(d.id as any);
                         showToast(`Display density set to ${d.label}`);
                       }}
-                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
-                        isActive
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${isActive
                           ? 'bg-orange-50 text-[#E8622C] font-bold'
                           : 'hover:bg-slate-100 text-slate-700'
-                      }`}
+                        }`}
                     >
                       <span>{d.label}</span>
                       {isActive && <Check className="w-3.5 h-3.5 text-[#E8622C]" />}
@@ -1477,20 +1514,6 @@ export const Topbar: React.FC<TopbarProps> = ({
           <SecurityIndicators />
         </div>
 
-        {/* Real-Time Sync Status Circle Indicator (Green = Pass / Red = Fail) */}
-        <div 
-          className="flex items-center justify-center px-1"
-          title={isSyncConnected ? 'Real-Time Sync: Connected (Pass)' : 'Real-Time Sync: Disconnected (Fail)'}
-        >
-          <span 
-            className={`w-2.5 h-2.5 rounded-full transition-all duration-300 ${
-              isSyncConnected 
-                ? 'bg-emerald-500 ring-2 ring-emerald-200 shadow-xs' 
-                : 'bg-rose-500 ring-2 ring-rose-200 shadow-xs'
-            }`} 
-          />
-        </div>
-
         {/* 7. User Profile Menu & Role Switcher (STEP-9, STEP-10, Pages 9-10) */}
         <div className="relative">
           <button
@@ -1505,11 +1528,10 @@ export const Topbar: React.FC<TopbarProps> = ({
             className="flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-xl hover:bg-slate-100 transition-all cursor-pointer"
           >
             <div
-              className={`w-8 h-8 rounded-full bg-gradient-to-br ${
-                currentUser?.avatarColor || 'from-[#0F8B8D] to-[#E8622C]'
-              } flex items-center justify-center text-xs font-bold text-white shadow-xs`}
+              style={{ backgroundColor: avatarBg }}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ring-1 ring-white/60"
             >
-              {currentUser?.initials || 'PR'}
+              {userInitials}
             </div>
             <ChevronDown
               className={`w-3.5 h-3.5 text-slate-400 transition-transform ${showUserMenu ? 'rotate-180' : ''}`}
@@ -1523,21 +1545,20 @@ export const Topbar: React.FC<TopbarProps> = ({
               <div className="p-3 bg-gradient-to-br from-slate-50 to-teal-50/50 rounded-xl mb-2.5 border border-slate-200/80">
                 <div className="flex items-center gap-3">
                   <div
-                    className={`w-11 h-11 rounded-full bg-gradient-to-br ${
-                      currentUser?.avatarColor || 'from-[#0F8B8D] to-[#E8622C]'
-                    } flex items-center justify-center text-sm font-bold text-white shadow-md shrink-0`}
+                    style={{ backgroundColor: avatarBg }}
+                    className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white shadow-md ring-2 ring-white/80 shrink-0"
                   >
-                    {currentUser?.initials || 'PR'}
+                    {userInitials}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-bold text-slate-900 truncate">
-                      {currentUser?.name || 'Priya Rao'}
+                      {meData?.fullName || currentUser?.fullName || currentUser?.name || 'System Administrator'}
                     </div>
                     <div className="text-xs text-[#0F8B8D] font-semibold truncate">
-                      {currentUser?.role || 'Plant Operations Director'}
+                      {meData?.roleName || currentUser?.role || 'Super Administrator'}
                     </div>
                     <div className="text-[10px] text-slate-500 truncate font-mono">
-                      ID: {currentUser?.badgeId || 'PLANT-001'} &bull; {currentUser?.plantId || 'PLANT-01'}
+                      {meData?.department ? `${meData.department} • ` : ''}{meData?.username || currentUser?.email || 'admin'}
                     </div>
                   </div>
                 </div>
@@ -1677,27 +1698,35 @@ export const Topbar: React.FC<TopbarProps> = ({
       {/* MODALS & OVERLAYS                                        */}
       {/* ======================================================== */}
 
-      {/* 1. Global Command Palette Modal (Ctrl+K) */}
-      <GlobalCommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        onNavigate={(view, param) => onNavigate?.(view, param)}
-        onExecuteQuickAction={(actionId) => handleExecuteQuickActionById(actionId)}
-        showToast={showToast}
-        currentModuleTitle={breadcrumbs[breadcrumbs.length - 1]}
-      />
+      {/* 1. Global Command Palette Modal (Ctrl+K) — Lazy-loaded and only mounted when open */}
+      {isCommandPaletteOpen && (
+        <React.Suspense fallback={null}>
+          <GlobalCommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            onNavigate={(view, param) => onNavigate?.(view, param)}
+            onExecuteQuickAction={(actionId) => handleExecuteQuickActionById(actionId)}
+            showToast={showToast}
+            currentModuleTitle={breadcrumbs[breadcrumbs.length - 1]}
+          />
+        </React.Suspense>
+      )}
 
-      {/* 2. Quick Action Execution Modal / Drawer */}
-      <QuickActionModal
-        isOpen={Boolean(selectedQuickAction)}
-        onClose={() => setSelectedQuickAction(null)}
-        action={selectedQuickAction}
-        onSuccess={(msg, recId) => {
-          showToast(msg);
-          if (recId?.startsWith('WO-') && onNavigate) onNavigate('mfgJobCard', { id: recId });
-        }}
-        currentUser={currentUser}
-      />
+      {/* 2. Quick Action Execution Modal / Drawer — Lazy-loaded and only mounted when active */}
+      {selectedQuickAction && (
+        <React.Suspense fallback={null}>
+          <QuickActionModal
+            isOpen={Boolean(selectedQuickAction)}
+            onClose={() => setSelectedQuickAction(null)}
+            action={selectedQuickAction}
+            onSuccess={(msg, recId) => {
+              showToast(msg);
+              if (recId?.startsWith('WO-') && onNavigate) onNavigate('mfgJobCard', { id: recId });
+            }}
+            currentUser={currentUser}
+          />
+        </React.Suspense>
+      )}
 
       {/* 3. Role Switcher Modal (STEP-10, Page 10) */}
       {showRoleSwitcherModal && (
@@ -1732,11 +1761,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                       setShowRoleSwitcherModal(false);
                       showToast(`Role context switched to ${r.name}`);
                     }}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between gap-2 ${
-                      isCurrent
+                    className={`p-3 rounded-xl border cursor-pointer transition-all flex flex-col justify-between gap-2 ${isCurrent
                         ? 'border-indigo-500 bg-indigo-50/60 shadow-xs'
                         : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <div>
                       <div className="flex items-center justify-between">
@@ -1924,4 +1952,4 @@ export const Topbar: React.FC<TopbarProps> = ({
       )}
     </header>
   );
-};
+});

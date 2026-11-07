@@ -4,7 +4,7 @@
 // ============================================================================
 
 import { queryClient } from '../../shared/providers/QueryProvider';
-import { adminEventBus } from '../adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { queryKeys } from '../../shared/queryKeys';
 
 /**

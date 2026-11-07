@@ -1,7 +1,7 @@
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { and } from 'drizzle-orm';
 import assert from 'node:assert/strict';
-import { qcInspections as t } from '../schema/erp.js';
+import { qcInspections as t } from '../schema/business.js';
 import { encodeCursor } from './pagination.js';
 import {
   cursorCondition, filterConditions, idCondition, parseListQuery, plantScope, searchCondition, snakeSelect, tenantScope, toValues,

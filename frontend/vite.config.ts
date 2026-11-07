@@ -1,25 +1,21 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { execSync } from 'child_process';
-import { defineConfig } from 'vite';
+import { defineConfig, UserConfig } from 'vite';
 
 function getBackendUrl(): string {
+  // Explicit override always wins (CI, containers, remote backends).
   if (process.env.BACKEND_URL) return process.env.BACKEND_URL;
-  if (process.platform === 'win32') {
-    try {
-      const out = execSync('wsl hostname -I', { encoding: 'utf8' }).trim();
-      const ip = out.split(/\s+/)[0];
-      if (ip && /^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
-        return `http://${ip}:4000`;
-      }
-    } catch {}
-  }
+  // Default: the middleware runs on the same host as the dev server. Prefer loopback
+  // so the proxy never depends on a WSL/VM IP that may be unreachable or slow.
   return 'http://127.0.0.1:4000';
 }
 
-export default defineConfig(() => {
-  return {
+export default defineConfig(({ command, mode }): UserConfig => {
+  const isDev = command === 'serve';
+
+  // Base configuration shared across dev server and production builds
+  const baseConfig: UserConfig = {
     plugins: [react(), tailwindcss()],
     envDir: path.resolve(__dirname, '..'),
     resolve: {
@@ -30,6 +26,91 @@ export default defineConfig(() => {
       },
       dedupe: ['react', 'react-dom'],
     },
+  };
+
+  // 1. DEVELOPMENT SERVER CONFIGURATION (command === 'serve')
+  if (isDev) {
+    return {
+      ...baseConfig,
+      server: {
+        host: '0.0.0.0',
+        port: 3000,
+        allowedHosts: true as const,
+        watch: {
+          usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
+          interval: 1000,
+          ignored: [
+            '**/node_modules/**',
+            '**/.git/**',
+            '**/dist/**',
+            '**/middleware/**',
+            '**/db/**',
+            '**/docs/**',
+            '**/test-results/**',
+            '**/playwright-report/**',
+            '**/e2e/**',
+            '**/.agents/**',
+            '**/scripts/**',
+            '**/containers/**',
+          ],
+        },
+        warmup: {
+          clientFiles: [
+            './src/main.tsx',
+            './src/App.tsx',
+            './src/layouts/AppLayout.tsx',
+            './src/routes/ViewRouter.tsx',
+            './src/components/Sidebar.tsx',
+            './src/components/Topbar.tsx',
+            './src/lib/api-client.ts',
+            './src/modules/masterdata/api/useMasterData.ts',
+          ],
+        },
+        proxy: {
+          '/api': {
+            target: getBackendUrl(),
+            changeOrigin: true,
+            configure: (proxy) => {
+              proxy.on('error', (_err, _req, res) => {
+                if (res && !res.headersSent && typeof res.writeHead === 'function') {
+                  res.writeHead(503, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ error: 'API server offline, serving from multi-tenant client store' }));
+                }
+              });
+            },
+          },
+        },
+      },
+      optimizeDeps: {
+        include: [
+          'react',
+          'react-dom',
+          'react-router',
+          'react-router-dom',
+          '@tanstack/react-query',
+          'lucide-react',
+          'zod',
+          'date-fns',
+          'clsx',
+          'tailwind-merge',
+          '@casl/ability',
+          '@casl/react',
+          'recharts',
+          'zustand',
+          'motion',
+          'sonner',
+        ],
+        exclude: ['xlsx'],
+      },
+      build: {
+        minify: false,
+      },
+    };
+  }
+
+  // 2. PRODUCTION BUILD CONFIGURATION (command === 'build')
+  return {
+    ...baseConfig,
     build: {
       cssMinify: true,
       minify: 'esbuild',
@@ -38,7 +119,7 @@ export default defineConfig(() => {
         output: {
           entryFileNames: 'assets/app-[hash].js',
           chunkFileNames: 'assets/[name]-[hash].js',
-          manualChunks(id) {
+          manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
             if (normalizedId.includes('/node_modules/')) {
               if (
@@ -76,29 +157,6 @@ export default defineConfig(() => {
             }
           },
         },
-      },
-    },
-    server: {
-      host: '0.0.0.0',
-      port: 3000,
-      allowedHosts: true as const,
-      proxy: {
-        '/api': {
-          target: getBackendUrl(),
-          changeOrigin: true,
-          configure: (proxy) => {
-            proxy.on('error', (_err, _req, res) => {
-              if (res && !res.headersSent && typeof res.writeHead === 'function') {
-                res.writeHead(503, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'API server offline, serving from multi-tenant client store' }));
-              }
-            });
-          },
-        },
-      },
-      watch: {
-        usePolling: false,
-        ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/middleware/**', '**/db/**', '**/docs/**'],
       },
     },
   };

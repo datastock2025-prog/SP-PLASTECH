@@ -2,8 +2,9 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { jwt, username, twoFactor } from 'better-auth/plugins';
 import { config } from '../../config.js';
-import { pool, getDrizzle, schema } from '../../db.js';
-import { hashPassword, verifyPassword } from '../../hash.js';
+import { pool, getDrizzle, schema } from '../../database.js';
+import { hashPassword, verifyPassword } from '../../core/hash.js';
+import { seedSessionActorCache } from '../../middleware/auth.js';
 import { eq, and, or, isNull, sql } from 'drizzle-orm';
 
 export { hashPassword, verifyPassword };
@@ -138,7 +139,20 @@ async function findProfileByIdentifier(body: any) {
       status: schema.userProfiles.status,
       failed_login_attempts: schema.userProfiles.failedLoginAttempts,
       locked_until: schema.userProfiles.lockedUntil,
+      role_id: schema.userProfiles.roleId,
+      full_name: schema.userProfiles.fullName,
+      must_change_password: schema.userProfiles.mustChangePassword,
       role_code: schema.roles.code,
+      permissions: schema.roles.permissions,
+      email: schema.user.email,
+      username: schema.user.username,
+      active_plant_id: schema.userProfiles.primaryPlantId,
+      active_shift: schema.userProfiles.assignedShift,
+      plant_ids: sql<string[]>`COALESCE((
+        SELECT array_agg(pu.plant_id ORDER BY pu.plant_id)
+        FROM plant_user pu
+        WHERE pu.user_id = ${schema.user.id}
+      ), '{}')`,
     })
     .from(schema.user)
     .innerJoin(schema.userProfiles, eq(schema.userProfiles.userId, schema.user.id))
@@ -196,6 +210,7 @@ export function createAuth() {
         if (!SIGN_IN_PATHS.has(ctx.path)) return;
         const profile = await findProfileByIdentifier(ctx.body);
         if (!profile) return;
+        (ctx.context as any).profile = profile;
 
         const d = getDrizzle();
         if (profile.locked_until && new Date(profile.locked_until).getTime() <= Date.now()) {
@@ -217,82 +232,159 @@ export function createAuth() {
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (!SIGN_IN_PATHS.has(ctx.path)) return;
-        const profile = await findProfileByIdentifier(ctx.body);
-        const policy = await getSecurityPolicy(profile?.tenant_id);
+        // Audit/lockout bookkeeping is best-effort and MUST NOT add latency to the
+        // sign-in response. Previously these DB writes were awaited inline, so a
+        // contended connection pool turned a 300ms sign-in into 2.5-10s. We now
+        // capture the values we need synchronously and run the writes detached,
+        // swallowing (and logging) any failure so a valid sign-in is never a 500.
+        const newSession = ctx.context.newSession;
+        const returned = (ctx.context as any)?.returned;
+        const body = ctx.body;
         const ip = ctx.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
         const userAgent = ctx.headers?.get('user-agent') || null;
-        const identifier = String(ctx.body?.username ?? ctx.body?.email ?? '').trim().toLowerCase();
 
-        let identifierHash = 'unknown';
-        if (identifier) {
-          const encoder = new TextEncoder();
-          const hashBuf = await crypto.subtle.digest('SHA-256', encoder.encode(identifier));
-          identifierHash = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        // Synchronously seed the session actor cache BEFORE returning response so client's
+        // immediate /me request hits in-memory cache in 0ms without hitting Postgres.
+        const profileSync = (ctx.context as any)?.profile;
+        const syncSessionId = newSession?.session?.id || returned?.session?.id;
+        if (syncSessionId && profileSync) {
+          seedSessionActorCache(syncSessionId, {
+            tenant_id: profileSync.tenant_id,
+            role_id: profileSync.role_id,
+            full_name: profileSync.full_name,
+            status: profileSync.status,
+            must_change_password: profileSync.must_change_password,
+            role_code: profileSync.role_code,
+            permissions: profileSync.permissions || [],
+            email: profileSync.email,
+            username: profileSync.username,
+            active_plant_id: profileSync.active_plant_id,
+            active_shift: profileSync.active_shift,
+            plant_ids: profileSync.plant_ids ?? [],
+          });
         }
 
-        const d = getDrizzle();
-        if (ctx.context.newSession) {
-          if (profile) {
-            await d
-              .update(schema.userProfiles)
-              .set({
-                failedLoginAttempts: 0,
-                lockedUntil: null,
-                lastLoginAt: new Date(),
-                lastLoginIp: ip,
-              })
-              .where(eq(schema.userProfiles.userId, profile.user_id));
+        void (async () => {
+          try {
+            const profile = (ctx.context as any)?.profile || await findProfileByIdentifier(body);
+            const policy = await getSecurityPolicy(profile?.tenant_id);
+            const identifier = String(body?.username ?? body?.email ?? '').trim().toLowerCase();
 
-            await d
-              .insert(schema.loginEvents)
-              .values({
-                tenantId: profile.tenant_id,
-                userId: profile.user_id,
-                identifierHash,
-                success: true,
-                reason: 'SIGN_IN_SUCCESS',
-                ip,
-                userAgent,
-              });
-          }
-        } else {
-          if (profile) {
-            const nextAttempts = (profile.failed_login_attempts || 0) + 1;
-            const isLockout = nextAttempts >= policy.lockoutThreshold;
-            await d
-              .update(schema.userProfiles)
-              .set({
-                failedLoginAttempts: nextAttempts,
-                status: isLockout ? 'LOCKED' : profile.status,
-                lockedUntil: isLockout ? sql`now() + (${policy.lockoutDurationMinutes} || ' minutes')::interval` : profile.locked_until,
-              })
-              .where(eq(schema.userProfiles.userId, profile.user_id));
+            let identifierHash = 'unknown';
+            if (identifier) {
+              const encoder = new TextEncoder();
+              const hashBuf = await crypto.subtle.digest('SHA-256', encoder.encode(identifier));
+              identifierHash = Array.from(new Uint8Array(hashBuf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+            }
 
-            await d
-              .insert(schema.loginEvents)
-              .values({
-                tenantId: profile.tenant_id,
-                userId: profile.user_id,
-                identifierHash,
-                success: false,
-                reason: isLockout ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
-                ip,
-                userAgent,
-              });
-          } else {
-            await d
-              .insert(schema.loginEvents)
-              .values({
-                tenantId: null as any,
-                userId: null,
-                identifierHash,
-                success: false,
-                reason: 'USER_NOT_FOUND',
-                ip,
-                userAgent,
-              });
+            const d = getDrizzle();
+            let sessionId = newSession?.session?.id;
+            if (!sessionId && returned?.token) {
+              const [sess] = await d
+                .select({ id: schema.session.id })
+                .from(schema.session)
+                .where(eq(schema.session.token, returned.token))
+                .limit(1);
+              sessionId = sess?.id;
+            }
+
+            if (sessionId) {
+              if (profile) {
+                seedSessionActorCache(sessionId, {
+                  tenant_id: profile.tenant_id,
+                  role_id: profile.role_id,
+                  full_name: profile.full_name,
+                  status: profile.status,
+                  must_change_password: profile.must_change_password,
+                  role_code: profile.role_code,
+                  permissions: profile.permissions || [],
+                  email: profile.email,
+                  username: profile.username,
+                  active_plant_id: profile.active_plant_id,
+                  active_shift: profile.active_shift,
+                  plant_ids: profile.plant_ids ?? [],
+                });
+
+                if (profile.active_plant_id) {
+                  await d
+                    .update(schema.session)
+                    .set({
+                      activePlantId: profile.active_plant_id,
+                      activeShift: profile.active_shift || 'General',
+                    })
+                    .where(eq(schema.session.id, sessionId));
+                }
+
+                await d
+                  .update(schema.userProfiles)
+                  .set({
+                    failedLoginAttempts: 0,
+                    lockedUntil: null,
+                    lastLoginAt: new Date(),
+                    lastLoginIp: ip,
+                  })
+                  .where(eq(schema.userProfiles.userId, profile.user_id));
+
+                await d
+                  .insert(schema.loginEvents)
+                  .values({
+                    tenantId: profile.tenant_id,
+                    userId: profile.user_id,
+                    identifierHash,
+                    success: true,
+                    reason: 'SIGN_IN_SUCCESS',
+                    ip,
+                    userAgent,
+                  });
+              }
+            } else {
+              if (profile) {
+                const nextAttempts = (profile.failed_login_attempts || 0) + 1;
+                const isLockout = nextAttempts >= policy.lockoutThreshold;
+                await d
+                  .update(schema.userProfiles)
+                  .set({
+                    failedLoginAttempts: nextAttempts,
+                    status: isLockout ? 'LOCKED' : profile.status,
+                    lockedUntil: isLockout ? sql`now() + (${policy.lockoutDurationMinutes} || ' minutes')::interval` : profile.locked_until,
+                  })
+                  .where(eq(schema.userProfiles.userId, profile.user_id));
+
+                await d
+                  .insert(schema.loginEvents)
+                  .values({
+                    tenantId: profile.tenant_id,
+                    userId: profile.user_id,
+                    identifierHash,
+                    success: false,
+                    reason: isLockout ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
+                    ip,
+                    userAgent,
+                  });
+              } else {
+                await d
+                  .insert(schema.loginEvents)
+                  .values({
+                    tenantId: null,
+                    userId: null,
+                    identifierHash,
+                    success: false,
+                    reason: 'USER_NOT_FOUND',
+                    ip,
+                    userAgent,
+                  });
+              }
+            }
+          } catch (err) {
+            console.error(JSON.stringify({
+              level: 'warn',
+              timestamp: new Date().toISOString(),
+              scope: 'auth.after-hook',
+              path: ctx.path,
+              error: err instanceof Error ? err.message : String(err),
+            }));
           }
-        }
+        })();
       }),
     },
   });

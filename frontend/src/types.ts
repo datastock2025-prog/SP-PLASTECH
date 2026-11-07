@@ -1,3 +1,10 @@
+export interface NavHistoryEntry {
+  view: string;
+  params: any;
+  title: string;
+  timestamp: number;
+}
+
 export type ItemType =
   | 'Raw Material'
   | 'Additive'

@@ -1,10 +1,10 @@
 // ============================================================================
-// DOMAIN MODULE: WAREHOUSE & INVENTORY MANAGEMENT
-// Modular Monolithic Architecture — Reboot ERP
+// WAREHOUSE MODULE: PUBLIC API
+// Modular Monolithic Architecture — apps/web/src/modules/warehouse/index.ts
 // ============================================================================
 
+
 export {
-  WarehouseViews,
   useWarehouseStock,
   useWarehouseMovementLedger,
   useSaveWarehouseStock,
@@ -23,31 +23,42 @@ export {
   recordProductionShiftInventoryMovement,
   isUserAdmin,
   isStoreInUse,
-  warehouseApi,
-} from '../../../apps/web/src/modules/warehouse';
+} from './api/useWarehouse';
 
-export { initialStockTransactions } from '../../data/initialData';
+export type { StockItem, StockTransfer } from './api/useWarehouse';
+export { warehouseApi } from './api/warehouseApi';
+export { WarehouseViews, warehouseRoutes } from './routes';
+
 export {
-  INITIAL_WAREHOUSE_LOCATIONS,
-  INITIAL_INVENTORY_STOCK,
-  INITIAL_PUTAWAY_TASKS,
-  INITIAL_PICK_PACK_TASKS,
-  INITIAL_CYCLE_COUNTS,
-  INITIAL_QUARANTINE_LOTS,
-  INITIAL_REGRIND_RUNS,
-  INITIAL_SUBCONTRACT_ORDERS,
-} from '../../data/warehouseData';
+  StockTransferSchema,
+  CreateStockTransferInputSchema,
+  UpdateStockTransferInputSchema,
+  WarehouseLocationSchema,
+  InventoryStockItemSchema,
+  stockTransferSchema,
+} from './model/warehouseSchemas';
 
 export type {
-  WarehouseLocation,
-  InventoryStockLot,
-  InventoryStockItem,
-  PutawayTask,
-  PickPackLine,
-  PickPackTask,
-  CycleCountItemAudit,
-  CycleCountSession,
-  QuarantineLotRecord,
-  RegrindScrapRun,
-  SubcontractOrder,
-} from '../../types/warehouse';
+  StockTransferContract,
+  CreateStockTransferContract,
+  UpdateStockTransferContract,
+  WarehouseLocationContract,
+  InventoryStockItemContract,
+  StockTransferFormValues,
+  StockTransaction,
+} from './model/warehouseSchemas';
+
+// Component exports
+export { StockTransferManager } from './components/stockTransfer/StockTransferManager';
+export { InventoryDashboardView } from './components/InventoryDashboardView';
+export { StockLedgerListView } from './components/StockLedgerListView';
+export { WarehouseBinMapView } from './components/WarehouseBinMapView';
+export { PutawayManagementView } from './components/PutawayManagementView';
+export { PickPackDispatchView } from './components/PickPackDispatchView';
+export { CycleCountAuditView } from './components/CycleCountAuditView';
+export { QuarantineHoldView } from './components/QuarantineHoldView';
+export { RegrindScrapClosedLoopView } from './components/RegrindScrapClosedLoopView';
+export { SubcontractingManagementView } from './components/SubcontractingManagementView';
+export { BarcodeScannerSimulatorView } from './components/BarcodeScannerSimulatorView';
+export { LabelPrintingGeneratorView } from './components/LabelPrintingGeneratorView';
+export { WarehouseStatusBadge } from './components/WarehouseStatusBadge';

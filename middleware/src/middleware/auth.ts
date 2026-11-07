@@ -1,8 +1,8 @@
 import type { Next, Req as Request, Res as Response } from '../router.js';
-import type { Auth } from '../auth.js';
-import { getSecurityPolicy } from '../auth.js';
-import { buildAbility, type AppAbility, type StoredRule } from '../ability.js';
-import { getDrizzle, schema } from '../db.js';
+import type { Auth } from '../modules/identity/auth.js';
+import { getSecurityPolicy } from '../modules/identity/auth.js';
+import { buildAbility, type AppAbility, type StoredRule } from '../core/ability.js';
+import { getDrizzle, schema } from '../database.js';
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import { AppError } from '../core/errors.js';
 
@@ -25,32 +25,66 @@ export interface Actor {
 }
 
 const sessionActorCache = new Map<string, { actorData: any; ability: AppAbility; expiresAt: number }>();
+const tokenActorCache = new Map<string, { s: any; actorData: any; ability: AppAbility; expiresAt: number }>();
 const inflightSessions = new Map<string, Promise<any>>();
+
+export function extractSessionToken(req: Request): string | null {
+  const authHeader = req.headers.get?.('authorization');
+  if (authHeader?.startsWith('Bearer ')) return authHeader.slice(7).trim();
+  const cookieHeader = req.headers.get?.('cookie');
+  if (cookieHeader) {
+    const match = cookieHeader.match(/(?:better-auth\.session_token|__Secure-better-auth\.session_token|session_token)=([^;]+)/);
+    if (match) return decodeURIComponent(match[1].trim());
+  }
+  return null;
+}
 
 export function invalidateActorSession(sessionId?: string) {
   if (sessionId) sessionActorCache.delete(sessionId);
   else sessionActorCache.clear();
+  tokenActorCache.clear();
   inflightSessions.clear();
+}
+
+export function seedSessionActorCache(sessionId: string, actorData: any, ability?: AppAbility) {
+  if (sessionActorCache.size > 2000) sessionActorCache.clear();
+  const ab = ability || buildAbility((actorData.permissions || []) as StoredRule[], actorData.user_id || actorData.userId);
+  sessionActorCache.set(sessionId, { actorData, ability: ab, expiresAt: Date.now() + 30_000 });
 }
 
 export function requireSession(auth: Auth) {
   return async (req: Request, _res: Response, next: Next) => {
     try {
-      const authKey = req.headers.get?.('cookie') || req.headers.get?.('authorization') || '';
-      let sPromise = authKey ? inflightSessions.get(authKey) : undefined;
-      if (!sPromise) {
-        sPromise = auth.api.getSession({ headers: req.headers }).finally(() => {
-          if (authKey) inflightSessions.delete(authKey);
-        });
-        if (authKey) inflightSessions.set(authKey, sPromise);
+      const token = extractSessionToken(req);
+      if (!token) {
+        throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
       }
-      const s = await sPromise;
-      if (!s) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
 
       const now = Date.now();
-      const cached = sessionActorCache.get(s.session.id);
-      let p = cached && cached.expiresAt > now ? cached.actorData : null;
-      let cachedAbility = cached && cached.expiresAt > now ? cached.ability : null;
+      const cachedToken = tokenActorCache.get(token);
+      let s = cachedToken && cachedToken.expiresAt > now ? cachedToken.s : null;
+      let p = cachedToken && cachedToken.expiresAt > now ? cachedToken.actorData : null;
+      let cachedAbility = cachedToken && cachedToken.expiresAt > now ? cachedToken.ability : null;
+
+      if (!s) {
+        let sPromise = inflightSessions.get(token);
+        if (!sPromise) {
+          sPromise = auth.api.getSession({ headers: req.headers }).finally(() => {
+            inflightSessions.delete(token);
+          });
+          inflightSessions.set(token, sPromise);
+        }
+        s = await sPromise;
+        if (!s) throw new AppError(401, 'UNAUTHENTICATED', 'Authentication required');
+      }
+
+      if (!p) {
+        const cached = sessionActorCache.get(s.session.id);
+        if (cached && cached.expiresAt > now) {
+          p = cached.actorData;
+          cachedAbility = cached.ability;
+        }
+      }
 
       if (!p) {
         const d = getDrizzle();
@@ -122,6 +156,12 @@ export function requireSession(auth: Auth) {
           throw new AppError(403, 'IP_FORBIDDEN', 'Access from this IP address is not permitted by tenant security policy');
         }
       }
+
+      if (!cachedToken) {
+        if (tokenActorCache.size > 2000) tokenActorCache.clear();
+        tokenActorCache.set(token, { s, actorData: p, ability: cachedAbility || buildAbility(p.permissions as StoredRule[], s.user.id), expiresAt: now + 30_000 });
+      }
+
       const rules = p.permissions as StoredRule[];
       req.actor = {
         userId: s.user.id,
@@ -140,6 +180,9 @@ export function requireSession(auth: Auth) {
         ability: cachedAbility || buildAbility(rules, s.user.id),
         ip: req.ip,
       };
+      if (token && tokenActorCache.size <= 2000) {
+        tokenActorCache.set(token, { s, actorData: p, ability: req.actor.ability, expiresAt: now + 30_000 });
+      }
       next();
     } catch (e) {
       next(e);

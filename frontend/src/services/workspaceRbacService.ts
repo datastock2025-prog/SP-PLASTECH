@@ -315,17 +315,17 @@ class WorkspaceRbacService {
       };
     }
 
-    // Auto-discover and sync screens in idle time without blocking initial render/boot
+    // Defer auto-discovery and sync to deep idle (5000ms+) so initial view mount and data queries are never blocked
     if (typeof window !== 'undefined') {
-      if ('requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(() => {
+      setTimeout(() => {
+        if ('requestIdleCallback' in window) {
+          (window as any).requestIdleCallback(() => {
+            this.syncAndDiscoverScreens('System Initial Boot Auto-Sync');
+          }, { timeout: 4000 });
+        } else {
           this.syncAndDiscoverScreens('System Initial Boot Auto-Sync');
-        }, { timeout: 2000 });
-      } else {
-        setTimeout(() => {
-          this.syncAndDiscoverScreens('System Initial Boot Auto-Sync');
-        }, 150);
-      }
+        }
+      }, 5000);
     }
   }
 

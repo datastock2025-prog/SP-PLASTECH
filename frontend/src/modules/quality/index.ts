@@ -1,10 +1,11 @@
 // ============================================================================
-// DOMAIN MODULE: QUALITY & COMPLIANCE (IATF 16949 / ISO 9001)
-// Modular Monolithic Architecture — Reboot ERP
+// QUALITY MODULE: PUBLIC API
+// Modular Monolithic Architecture — apps/web/src/modules/quality/index.ts
 // ============================================================================
 
+export { QualityViews, qualityRoutes } from './routes';
+
 export {
-  QualityViews,
   useQuality,
   useNcrs,
   useSaveNcr,
@@ -13,31 +14,43 @@ export {
   useCoas,
   useSaveCoa,
   useInspectionPlans,
-  qualityApi,
-  qualityRoutes,
-  QualityDashboardView,
-  InspectionPlansView,
-  IncomingInspectionView,
-  SpcMonitorView,
-  FinalInspectionView,
-  NcrManagementView,
-  CapaManagementView,
-  CoaManagementView,
-  CalibrationEquipmentView,
-  DocControlAuditView,
-  WipStoreQcInspectionView,
-} from '../../../apps/web/src/modules/quality';
+} from './api/useQuality';
+
+export { qualityApi } from './api/qualityApi';
 
 export {
-  initialNcrs,
-  initialCapas,
-  initialCoas,
-  initialInspectionPlans,
-} from '../../data/initialData';
+  NcrSchema,
+  CreateNcrInputSchema,
+  UpdateNcrInputSchema,
+  CapaSchema,
+  CertificateOfAnalysisSchema,
+  InspectionPlanSchema,
+  ncrCreateSchema,
+} from './model/qualitySchemas';
 
 export type {
+  NcrContract,
+  CreateNcrContract,
+  UpdateNcrContract,
+  CapaContract,
+  CertificateOfAnalysisContract,
+  InspectionPlanContract,
+  NcrCreateFormValues,
   NonConformanceReport,
   CapaReport,
   CertificateOfAnalysis,
   InspectionPlan,
-} from '../../types';
+} from './model/qualitySchemas';
+
+// Quality Sub-components
+export { QualityDashboardView } from './components/QualityDashboardView';
+export { InspectionPlansView } from './components/InspectionPlansView';
+export { IncomingInspectionView } from './components/IncomingInspectionView';
+export { SpcMonitorView } from './components/SpcMonitorView';
+export { FinalInspectionView } from './components/FinalInspectionView';
+export { NcrManagementView } from './components/NcrManagementView';
+export { CapaManagementView } from './components/CapaManagementView';
+export { CoaManagementView } from './components/CoaManagementView';
+export { CalibrationEquipmentView } from './components/CalibrationEquipmentView';
+export { DocControlAuditView } from './components/DocControlAuditView';
+export { WipStoreQcInspectionView } from './components/WipStoreQcInspectionView';

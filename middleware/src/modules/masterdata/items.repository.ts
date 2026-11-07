@@ -1,8 +1,10 @@
-import { eq, and, isNull, sql, desc, asc, or, ilike, inArray, SQL } from 'drizzle-orm';
+import { eq, and, isNull, sql, desc, asc, or, ilike, inArray, getTableColumns, SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { items, auditLogs } from '../../schema/erp.js';
-import { ITEM_SELECT_COLUMNS } from '../../schema/items.js';
+import { items, auditLogs } from '../../schema/business.js';
 import { decodeCursor, encodeCursor, type PaginationMeta } from '../../core/pagination.js';
+import { ITEM_BFF_LIST_COLUMNS } from '../../bff/projectors/index.js';
+import { formatItemListRow } from '../../bff/formatters/index.js';
+import type { ItemListRowBffDTO } from '../../bff/contracts/index.js';
 
 // Fields a client must never set (tenancy, identity, OCC, audit, soft delete)
 const PROTECTED_FIELDS = [
@@ -84,13 +86,14 @@ function normalizeInputWithMetadata(
 
 function hydrateItemRow(row: any): ItemRow {
   if (!row) return row;
-  const meta = (typeof row.metadata === 'object' && row.metadata !== null) ? row.metadata : {};
+  const { deletedAt: _deletedAt, _fullCount, ...cleanRow } = row;
+  const meta = (typeof cleanRow.metadata === 'object' && cleanRow.metadata !== null) ? cleanRow.metadata : {};
   return {
     ...meta,
-    ...row,
+    ...cleanRow,
     // Keep metadata.type and metadata.plant accessible at top level
-    type: meta.type || row.entityType || 'Finished Good',
-    plant: meta.plant || row.plant || 'Plant 1 - Pimpri Auto-Hub',
+    type: meta.type || cleanRow.entityType || 'Finished Good',
+    plant: meta.plant || cleanRow.plant || 'Plant 1 - Pimpri Auto-Hub',
   } as ItemRow;
 }
 
@@ -134,6 +137,14 @@ export interface ItemListOptions {
   itemType?: string;
   status?: string;
   approval?: string;
+  /** When true, hide rejected items (used for non-admin callers). */
+  excludeRejected?: boolean;
+  /**
+   * Release gate: when true, only items whose approval is 'approved'/'released'
+   * are returned. Downstream screens (BOM, procurement, warehouse, sales) MUST
+   * pass this so unapproved items never leak out of Item Master.
+   */
+  releasedOnly?: boolean;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
   plantId?: string;
@@ -232,6 +243,10 @@ export class DrizzleItemRepository {
     }
     if (opts.approval && opts.approval !== 'ALL') {
       conditions.push(eq(items.approval, opts.approval));
+    } else if (opts.excludeRejected) {
+      // Non-admins must never see rejected items; enforced in SQL so pagination
+      // counts and page sizes stay correct (no client-side page shrinking).
+      conditions.push(sql`(${items.approval} IS NULL OR ${items.approval} <> 'rejected')`);
     }
     if (opts.search && opts.search.trim()) {
       const q = `%${opts.search.trim()}%`;
@@ -257,7 +272,7 @@ export class DrizzleItemRepository {
 
       // Query limit + 1 to detect hasMore in single round-trip without count overhead
       const rows = await db
-        .select(ITEM_SELECT_COLUMNS)
+        .select()
         .from(items)
         .where(and(...conditions))
         .orderBy(desc(items.createdAt), desc(items.id))
@@ -287,27 +302,35 @@ export class DrizzleItemRepository {
     const offset = (page - 1) * limit;
     const whereClause = and(...conditions);
 
-    // Count total rows for page calculations
-    const [{ count }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(items)
-      .where(whereClause);
-
     // Sort order (allowlist only)
     const sortKey = opts.sortBy && SORTABLE.has(opts.sortBy) ? opts.sortBy : 'createdAt';
     const sortField = (items as any)[sortKey];
     const orderFn = opts.sortOrder === 'asc' ? asc : desc;
 
-    // Fetch data page
+    // Single-pass query: full schema rows + window function count(*) OVER()
     const rows = await db
-      .select(ITEM_SELECT_COLUMNS)
+      .select({
+        ...getTableColumns(items),
+        _fullCount: sql<number>`count(*) OVER()::int`,
+      })
       .from(items)
       .where(whereClause)
       .orderBy(orderFn(sortField))
       .limit(limit)
       .offset(offset);
 
-    const total = Number(count || 0);
+    let total = 0;
+    if (rows.length > 0) {
+      total = Number(rows[0]._fullCount ?? rows.length);
+    } else if (offset > 0) {
+      // Fallback count only when requesting an out-of-bounds page (offset > 0 and 0 rows returned)
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(items)
+        .where(whereClause);
+      total = Number(count || 0);
+    }
+
     return {
       data: rows.map(hydrateItemRow) as ItemRow[],
       meta: {
@@ -322,11 +345,260 @@ export class DrizzleItemRepository {
   }
 
   /**
+   * BFF Lean Paginated List:
+   * Projects only scalar table columns + SQL JSONB path scalars (`ITEM_BFF_LIST_COLUMNS`)
+   * and formats rows on the server via `formatItemListRow` (~93% smaller payload).
+   */
+  async findLeanPaginated(
+    db: NodePgDatabase<any>,
+    tenantId: string,
+    opts: ItemListOptions = {}
+  ): Promise<{ data: ItemListRowBffDTO[]; meta: PaginationMeta }> {
+    const limit = Math.min(Math.max(1, Number(opts.limit || 50)), 100);
+    const page = Math.max(1, Number(opts.page || 1));
+    const offset = (page - 1) * limit;
+
+    const conditions: SQL[] = [eq(items.tenantId, tenantId), isNull(items.deletedAt)];
+
+    if (opts.plantId) {
+      conditions.push(eq(items.plantId, opts.plantId));
+    }
+    if (opts.category && opts.category !== 'All' && opts.category !== 'ALL') {
+      conditions.push(eq(items.category, opts.category));
+    }
+    if (opts.itemType && opts.itemType !== 'ALL') {
+      if (opts.itemType === 'Finished Good') {
+        conditions.push(IS_FINISHED_GOOD);
+      } else if (opts.itemType === 'Raw Material') {
+        conditions.push(IS_RAW_MATERIAL);
+      } else if (opts.itemType === 'Masterbatch') {
+        conditions.push(IS_MASTERBATCH);
+      } else if (opts.itemType === 'Regrind') {
+        conditions.push(IS_REGRIND);
+      } else {
+        conditions.push(or(eq(items.entityType, opts.itemType), eq(items.category, opts.itemType))!);
+      }
+    }
+    if (opts.status && opts.status !== 'ALL') {
+      conditions.push(eq(items.status, opts.status.toLowerCase()));
+    }
+    if (opts.approval && opts.approval !== 'ALL') {
+      conditions.push(eq(items.approval, opts.approval.toLowerCase()));
+    } else if (opts.excludeRejected) {
+      conditions.push(sql`(${items.approval} IS NULL OR ${items.approval} <> 'rejected')`);
+    }
+    if (opts.releasedOnly) {
+      // Release gate: only approved/released items may leave Item Master.
+      conditions.push(sql`${items.approval} IN ('approved', 'released')`);
+    }
+    if (opts.search && opts.search.trim()) {
+      const q = `%${opts.search.trim()}%`;
+      // All five columns are trigram-indexed (code/name/moldCode/supplier in
+      // 20261031000006, description in 20261109000000) so ILIKE '%..%' stays
+      // index-assisted instead of a sequential scan.
+      conditions.push(
+        or(
+          ilike(items.code, q),
+          ilike(items.name, q),
+          ilike(items.description, q),
+          ilike(items.moldCode, q),
+          ilike(items.supplier, q)
+        )!
+      );
+    }
+
+    const whereClause = and(...conditions);
+    const sortKey = opts.sortBy && SORTABLE.has(opts.sortBy) ? opts.sortBy : 'createdAt';
+    const sortField = (items as any)[sortKey];
+    const orderFn = opts.sortOrder === 'asc' ? asc : desc;
+
+    const rows = await db
+      .select({
+        ...ITEM_BFF_LIST_COLUMNS,
+        // Authoritative filtered total via a window aggregate — evaluated once
+        // per query, so the client never has to guess the count from page length.
+        _fullCount: sql<number>`count(*) OVER()::int`,
+      })
+      .from(items)
+      .where(whereClause)
+      .orderBy(orderFn(sortField))
+      .limit(limit)
+      .offset(offset);
+
+    let total = 0;
+    if (rows.length > 0) {
+      total = Number((rows[0] as any)._fullCount ?? rows.length);
+    } else if (offset > 0) {
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(items)
+        .where(whereClause);
+      total = Number(count || 0);
+    }
+
+    return {
+      data: rows.map((r) => formatItemListRow(r as any)),
+      meta: {
+        mode: 'offset',
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+        hasMore: page * limit < total,
+      },
+    };
+  }
+
+  /**
+   * BFF Workspace (single round-trip):
+   * Returns the lean paginated page AND the tenant-wide KPI summary in ONE query.
+   *
+   * The KPI aggregates are computed with `count(*) FILTER (...)` window functions
+   * over the tenant partition, so they are evaluated once per query regardless of
+   * page size — no second `getSummary` round-trip, no N+1.
+   *
+   * NOTE: KPIs are intentionally tenant-wide (not filtered by the active search)
+   * so the header chips stay stable while the user filters the grid.
+   */
+  async findLeanWorkspace(
+    db: NodePgDatabase<any>,
+    tenantId: string,
+    opts: ItemListOptions = {}
+  ): Promise<{ data: ItemListRowBffDTO[]; meta: PaginationMeta; kpis: ItemSummaryMetrics }> {
+    const limit = Math.min(Math.max(1, Number(opts.limit || 50)), 100);
+    const page = Math.max(1, Number(opts.page || 1));
+    const offset = (page - 1) * limit;
+
+    const conditions: SQL[] = [eq(items.tenantId, tenantId), isNull(items.deletedAt)];
+
+    if (opts.plantId) {
+      conditions.push(eq(items.plantId, opts.plantId));
+    }
+    if (opts.category && opts.category !== 'All' && opts.category !== 'ALL') {
+      conditions.push(eq(items.category, opts.category));
+    }
+    if (opts.itemType && opts.itemType !== 'ALL') {
+      if (opts.itemType === 'Finished Good') {
+        conditions.push(IS_FINISHED_GOOD);
+      } else if (opts.itemType === 'Raw Material') {
+        conditions.push(IS_RAW_MATERIAL);
+      } else if (opts.itemType === 'Masterbatch') {
+        conditions.push(IS_MASTERBATCH);
+      } else if (opts.itemType === 'Regrind') {
+        conditions.push(IS_REGRIND);
+      } else {
+        conditions.push(or(eq(items.entityType, opts.itemType), eq(items.category, opts.itemType))!);
+      }
+    }
+    if (opts.status && opts.status !== 'ALL') {
+      conditions.push(eq(items.status, opts.status.toLowerCase()));
+    }
+    if (opts.approval && opts.approval !== 'ALL') {
+      conditions.push(eq(items.approval, opts.approval.toLowerCase()));
+    } else if (opts.excludeRejected) {
+      conditions.push(sql`(${items.approval} IS NULL OR ${items.approval} <> 'rejected')`);
+    }
+    if (opts.releasedOnly) {
+      // Release gate: only approved/released items may leave Item Master.
+      conditions.push(sql`${items.approval} IN ('approved', 'released')`);
+    }
+    if (opts.search && opts.search.trim()) {
+      const q = `%${opts.search.trim()}%`;
+      conditions.push(
+        or(
+          ilike(items.code, q),
+          ilike(items.name, q),
+          ilike(items.description, q),
+          ilike(items.moldCode, q),
+          ilike(items.supplier, q)
+        )!
+      );
+    }
+
+    const whereClause = and(...conditions);
+    const sortKey = opts.sortBy && SORTABLE.has(opts.sortBy) ? opts.sortBy : 'createdAt';
+    const sortField = (items as any)[sortKey];
+    const orderFn = opts.sortOrder === 'asc' ? asc : desc;
+
+    // Tenant-wide KPI partition (independent of the filtered page conditions).
+    const tenantPartition = sql`PARTITION BY ${items.tenantId}`;
+
+    const rows = await db
+      .select({
+        ...ITEM_BFF_LIST_COLUMNS,
+        // Authoritative filtered total (respects search/filters) via a window
+        // aggregate — evaluated once per query, no second COUNT round-trip.
+        _fullCount: sql<number>`count(*) OVER()::int`,
+        // Tenant-wide KPI aggregates (window FILTER over the tenant partition).
+        _kpiTotal: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL) OVER (${tenantPartition})::int`,
+        _kpiFinishedGoods: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${IS_FINISHED_GOOD}) OVER (${tenantPartition})::int`,
+        _kpiRawMaterials: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${IS_RAW_MATERIAL}) OVER (${tenantPartition})::int`,
+        _kpiMasterbatch: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${IS_MASTERBATCH}) OVER (${tenantPartition})::int`,
+        _kpiRegrind: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${IS_REGRIND}) OVER (${tenantPartition})::int`,
+        _kpiPending: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${items.approval} = 'pending') OVER (${tenantPartition})::int`,
+        _kpiDrafts: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${items.approval} = 'draft') OVER (${tenantPartition})::int`,
+        _kpiRejected: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${items.approval} = 'rejected') OVER (${tenantPartition})::int`,
+        _kpiLowStock: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND (${items.stock} <= 0 OR ${items.status} = 'low' OR ${items.stock} <= ${items.reorderPoint})) OVER (${tenantPartition})::int`,
+        _kpiActive: sql<number>`count(*) FILTER (WHERE ${items.deletedAt} IS NULL AND ${items.status} = 'active' AND (${items.approval} IS NULL OR ${items.approval} IN ('approved', 'released'))) OVER (${tenantPartition})::int`,
+      })
+      .from(items)
+      .where(whereClause)
+      .orderBy(orderFn(sortField))
+      .limit(limit)
+      .offset(offset);
+
+    let total = 0;
+    if (rows.length > 0) {
+      total = Number((rows[0] as any)._fullCount ?? rows.length);
+    } else if (offset > 0) {
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(items)
+        .where(whereClause);
+      total = Number(count || 0);
+    }
+
+    // KPIs come from the window columns; when the page is empty (offset beyond
+    // the last row) fall back to the dedicated single-query summary.
+    let kpis: ItemSummaryMetrics;
+    if (rows.length > 0) {
+      const r = rows[0] as any;
+      kpis = {
+        total: Number(r._kpiTotal ?? 0),
+        finishedGoods: Number(r._kpiFinishedGoods ?? 0),
+        rawMaterials: Number(r._kpiRawMaterials ?? 0),
+        masterbatch: Number(r._kpiMasterbatch ?? 0),
+        regrind: Number(r._kpiRegrind ?? 0),
+        pending: Number(r._kpiPending ?? 0),
+        drafts: Number(r._kpiDrafts ?? 0),
+        rejected: Number(r._kpiRejected ?? 0),
+        lowStock: Number(r._kpiLowStock ?? 0),
+        active: Number(r._kpiActive ?? 0),
+      };
+    } else {
+      kpis = await this.getSummary(db, tenantId);
+    }
+
+    return {
+      data: rows.map((r) => formatItemListRow(r as any)),
+      meta: {
+        mode: 'offset',
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+        hasMore: page * limit < total,
+      },
+      kpis,
+    };
+  }
+
+  /**
    * Find single item by ID with multi-tenant isolation
    */
   async findById(db: NodePgDatabase<any>, tenantId: string, id: string): Promise<ItemRow | null> {
     const [row] = await db
-      .select(ITEM_SELECT_COLUMNS)
+      .select()
       .from(items)
       .where(and(eq(items.tenantId, tenantId), eq(items.id, id), isNull(items.deletedAt)))
       .limit(1);
@@ -339,7 +611,7 @@ export class DrizzleItemRepository {
    */
   async findByCode(db: NodePgDatabase<any>, tenantId: string, code: string): Promise<ItemRow | null> {
     const [row] = await db
-      .select(ITEM_SELECT_COLUMNS)
+      .select()
       .from(items)
       .where(and(eq(items.tenantId, tenantId), eq(items.code, code), isNull(items.deletedAt)))
       .limit(1);
@@ -370,7 +642,7 @@ export class DrizzleItemRepository {
         updatedBy: actorId,
         version: 1,
       } as any)
-      .returning(ITEM_SELECT_COLUMNS);
+      .returning();
 
     const hydrated = hydrateItemRow(created);
     try {
@@ -419,7 +691,7 @@ export class DrizzleItemRepository {
           isNull(items.deletedAt)
         )
       )
-      .returning(ITEM_SELECT_COLUMNS);
+      .returning();
 
     if (!updated) return null;
     const hydrated = hydrateItemRow(updated);

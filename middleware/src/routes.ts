@@ -1,5 +1,5 @@
-import type { Auth } from './auth.js';
-import { requireSession, enforcePasswordChange, errorHandler } from './middleware.js';
+import type { Auth } from './modules/identity/auth.js';
+import { requireSession, enforcePasswordChange, errorHandler } from './middleware/index.js';
 import { createRouter } from './router.js';
 
 import { identityRoutes } from './modules/identity/routes.js';
@@ -21,11 +21,13 @@ import { crmRoutes } from './modules/crm/routes.js';
 import { planningRoutes } from './modules/planning/routes.js';
 import { analyticsRoutes } from './modules/analytics/routes.js';
 import { workspaceRoutes } from './modules/workspace/routes.js';
+import { bffRoutes } from './bff/index.js';
 
 export function buildRouter(auth: Auth) {
   const r = createRouter(errorHandler);
   r.use(requireSession(auth), enforcePasswordChange);
 
+  bffRoutes(r);
   identityRoutes(r, auth);
   orgRoutes(r);
   approvalsRoutes(r);

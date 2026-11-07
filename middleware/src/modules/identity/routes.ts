@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { Auth } from '../../auth.js';
-import { hashPassword, verifyPassword, getSecurityPolicy, validatePasswordPolicy, invalidateSecurityPolicyCache } from '../../auth.js';
+import type { Auth } from './auth.js';
+import { hashPassword, verifyPassword, getSecurityPolicy, validatePasswordPolicy, invalidateSecurityPolicyCache } from './auth.js';
 import { eq, ne, and, sql, desc, isNull, or, gt, ilike } from 'drizzle-orm';
-import { withTx, withDrizzleTx, schema } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withTx, withDrizzleTx, getDrizzle, schema } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import { writeAudit } from '../../core/audit.js';
 import { ctx } from '../../core/query.js';
 import { mapPlant } from '../org/service.js';
@@ -13,57 +13,68 @@ const str = (max = 200) => z.string().trim().min(1).max(max);
 const optStr = (max = 200) => z.string().trim().max(max).nullable().optional().transform((v) => (v ? v : null));
 const idParam = z.string().trim().min(1).max(64);
 
+const meProfileCache = new Map<string, { payload: any; expiresAt: number }>();
+
+export function invalidateMeCache(sessionId?: string) {
+  if (sessionId) meProfileCache.delete(sessionId);
+  else meProfileCache.clear();
+}
+
 export function identityRoutes(r: any, auth: Auth) {
   // ---------- current user ----------
   r.get('/me', wrap(async (req, res) => {
     const a = req.actor!;
-    const data = await withDrizzleTx(ctx(a), async (tx, c) => {
-      const u = mapUser(await loadUser(c, a.userId));
-      // Strict Plant Scoping:
-      // Only SUPER_ADMIN can view and access all plants tenant-wide.
-      // All other users strictly access only the plants allocated to them in plant_user.
-      const isSuperAdmin = a.roleCode === 'SUPER_ADMIN';
-      let plantRows;
-      if (isSuperAdmin) {
-        plantRows = await tx
-          .select({
-            id: schema.plants.id,
-            code: schema.plants.code,
-            name: schema.plants.name,
-            location: schema.plants.location,
-            isActive: schema.plants.isActive,
-            version: schema.plants.version,
-          })
-          .from(schema.plants)
-          .where(and(isNull(schema.plants.deletedAt), eq(schema.plants.isActive, true)))
-          .orderBy(schema.plants.code);
-      } else {
-        plantRows = await tx
-          .select({
-            id: schema.plants.id,
-            code: schema.plants.code,
-            name: schema.plants.name,
-            location: schema.plants.location,
-            isActive: schema.plants.isActive,
-            version: schema.plants.version,
-          })
-          .from(schema.plants)
-          .innerJoin(schema.plantUser, eq(schema.plantUser.plantId, schema.plants.id))
-          .where(and(
-            eq(schema.plantUser.userId, a.userId),
-            isNull(schema.plants.deletedAt),
-            eq(schema.plants.isActive, true),
-          ))
-          .orderBy(schema.plants.code);
-      }
-      return { ...u, plants: plantRows.map(mapPlant) };
-    });
-    // Plant/shift come from the provisioned assignment: auto-activate the primary (or first) assigned plant.
+    const now = Date.now();
+    const cached = meProfileCache.get(a.sessionId);
+    if (cached && cached.expiresAt > now) {
+      return res.json({ data: cached.payload });
+    }
+    let sessionNeedsUpdate = false;
     let activePlantId = a.activePlantId;
     let activeShift = a.activeShift;
-    const stillValid = activePlantId && data.plants.some((p: any) => p.id === activePlantId);
-    if (!stillValid && data.plants.length > 0) {
-      const primary = await withDrizzleTx(ctx(a), async (tx) => {
+    // Read-only single-transaction fetch: loadUser and plant scoping queries
+    // execute concurrently via Promise.all with zero table/row locks on user_profiles.
+    const result = await withDrizzleTx(ctx(a), async (tx, c) => {
+      const isSuperAdmin = a.roleCode === 'SUPER_ADMIN';
+      const [rawUser, plantRows] = await Promise.all([
+        loadUser(c, a.userId),
+        isSuperAdmin
+          ? tx
+              .select({
+                id: schema.plants.id,
+                code: schema.plants.code,
+                name: schema.plants.name,
+                location: schema.plants.location,
+                isActive: schema.plants.isActive,
+                version: schema.plants.version,
+              })
+              .from(schema.plants)
+              .where(and(isNull(schema.plants.deletedAt), eq(schema.plants.isActive, true)))
+              .orderBy(schema.plants.code)
+          : tx
+              .select({
+                id: schema.plants.id,
+                code: schema.plants.code,
+                name: schema.plants.name,
+                location: schema.plants.location,
+                isActive: schema.plants.isActive,
+                version: schema.plants.version,
+              })
+              .from(schema.plants)
+              .innerJoin(schema.plantUser, eq(schema.plantUser.plantId, schema.plants.id))
+              .where(and(
+                eq(schema.plantUser.userId, a.userId),
+                isNull(schema.plants.deletedAt),
+                eq(schema.plants.isActive, true),
+              ))
+              .orderBy(schema.plants.code),
+      ]);
+      const u = mapUser(rawUser);
+      const data = { ...u, plants: plantRows.map(mapPlant) };
+
+      // Plant/shift come from the provisioned assignment: auto-activate the primary (or first) assigned plant.
+      const stillValid = activePlantId && data.plants.some((p: any) => p.id === activePlantId);
+      if (!stillValid && data.plants.length > 0) {
         const [prof] = await tx
           .select({
             primaryPlantId: schema.userProfiles.primaryPlantId,
@@ -71,19 +82,23 @@ export function identityRoutes(r: any, auth: Auth) {
           })
           .from(schema.userProfiles)
           .where(eq(schema.userProfiles.userId, a.userId));
-        return prof;
-      });
-      const pick = data.plants.find((p: any) => p.id === primary?.primaryPlantId) ?? data.plants[0];
-      activePlantId = pick.id;
-      activeShift = activeShift ?? primary?.assignedShift ?? 'General';
-      await withDrizzleTx(ctx(a), (tx) =>
-        tx
-          .update(schema.session)
-          .set({ activePlantId, activeShift })
-          .where(and(eq(schema.session.id, a.sessionId), eq(schema.session.userId, a.userId)))
-      );
+        const pick = data.plants.find((p: any) => p.id === prof?.primaryPlantId) ?? data.plants[0];
+        activePlantId = pick.id;
+        activeShift = activeShift ?? prof?.assignedShift ?? 'General';
+        sessionNeedsUpdate = true;
+      }
+      return { ...data, activePlantId, activeShift };
+    }, { readOnly: true });
+
+    if (sessionNeedsUpdate) {
+      await getDrizzle()
+        .update(schema.session)
+        .set({ activePlantId, activeShift })
+        .where(and(eq(schema.session.id, a.sessionId), eq(schema.session.userId, a.userId)));
     }
-    res.json({ data: { ...data, activePlantId, activeShift, abilityRules: a.rules } });
+    const fullPayload = { ...result, abilityRules: a.rules };
+    meProfileCache.set(a.sessionId, { payload: fullPayload, expiresAt: now + 60_000 });
+    res.json({ data: fullPayload });
   }));
 
   // Plant / shift are chosen AFTER login and stored on the server session.
@@ -114,6 +129,7 @@ export function identityRoutes(r: any, auth: Auth) {
         .where(and(eq(schema.session.id, a.sessionId), eq(schema.session.userId, a.userId)));
       await writeAudit(c, { tenantId: a.tenantId, entityType: 'session', entityId: a.sessionId, action: 'UPDATE', performedBy: a.userId,
         newValues: { activePlantId: body.plantId, activeShift: body.shift }, ip: a.ip });
+      invalidateMeCache(a.sessionId);
     });
     res.json({ data: { activePlantId: body.plantId, activeShift: body.shift } });
   }));

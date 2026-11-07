@@ -1,5 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { schema } from '../db.js';
+import { schema } from '../database.js';
 
 export interface AuditLogInput {
   tenantId: string;

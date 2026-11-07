@@ -11,12 +11,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Turborepo local cache directory, persisted across jobs via actions/cache.
+  TURBO_CACHE_DIR: .turbo/cache
+  # Disable Turborepo telemetry in CI.
+  TURBO_TELEMETRY_DISABLED: 1
+
 jobs:
   # ==========================================
-  # 1. Code Quality, Typecheck & Static Analysis
+  # 0. Single Dependency Install (shared by all jobs)
   # ==========================================
-  code-quality:
-    name: Typecheck & Static Analysis
+  install:
+    name: Install Dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -30,6 +36,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Secret Guard (block committed .env / credentials)
+        run: node scripts/check-no-secrets.cjs --all
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -42,11 +51,55 @@ jobs:
       - name: Install Middleware Dependencies
         run: npm install --prefix middleware --legacy-peer-deps --no-audit
 
-      - name: Frontend Strict Type Check (Zero Diagnostics)
-        run: npm run lint
+      - name: Cache node_modules
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
 
-      - name: Middleware Strict Type Check
-        run: npm --prefix middleware run typecheck
+  # ==========================================
+  # 1. Code Quality, Typecheck & Static Analysis (turbo-cached)
+  # ==========================================
+  code-quality:
+    name: Typecheck & Static Analysis
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Frontend + Middleware Typecheck (turbo)
+        run: npx turbo run lint typecheck
 
       - name: Architecture Boundary Check
         run: npm run check:boundaries
@@ -61,18 +114,18 @@ jobs:
         run: node scripts/check-banned-patterns.cjs
 
       - name: Client Storage Isolation Check
-        run: node scripts/check-client-storage.cjs
+        run: npm run check:storage
 
       - name: Open Source License Governance Check
         run: npm run check:licenses
 
   # ==========================================
-  # 2. Vitest Unit & Characterization Suite
+  # 2. Vitest Unit & Characterization Suite (turbo-cached)
   # ==========================================
   unit-tests:
-    name: Unit & Characterization Tests (104 Tests)
+    name: Unit & Characterization Tests
     runs-on: ubuntu-latest
-    needs: [code-quality]
+    needs: [install]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -83,19 +136,34 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Install Monorepo Dependencies
-        run: npm install --legacy-peer-deps --no-audit
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
 
-      - name: Run Vitest Unit & Characterization Suite
-        run: npm run test:unit
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Run Vitest Unit & Characterization Suite (turbo)
+        run: npx turbo run test:unit
 
   # ==========================================
-  # 3. Frontend Production Build
+  # 3. Frontend Production Build (turbo-cached)
   # ==========================================
   frontend-build:
     name: Production Bundle Build (Vite)
     runs-on: ubuntu-latest
-    needs: [code-quality]
+    needs: [install]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -106,11 +174,26 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Install Dependencies
-        run: npm install --legacy-peer-deps --no-audit
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
 
-      - name: Build Production Assets
-        run: npm run build
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Build Production Assets (turbo)
+        run: npx turbo run build --filter=sp-plastech-frontend
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
 
@@ -147,7 +230,7 @@ jobs:
   e2e-playwright:
     name: Playwright E2E Test Suite
     runs-on: ubuntu-latest
-    needs: [code-quality, frontend-build]
+    needs: [install, frontend-build]
     services:
       postgres:
         image: postgres:16-alpine
@@ -175,19 +258,18 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Install Monorepo Dependencies
-        run: npm install --legacy-peer-deps --no-audit
-
-      - name: Install Middleware Dependencies
-        run: npm install --prefix middleware --legacy-peer-deps --no-audit
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
 
       - name: Install Playwright Chromium Browser & OS Dependencies
         run: npx playwright install --with-deps chromium
-
-      - name: Run Database Migrations on Test Container
-        run: node scripts/migrate-hosted-db.cjs
-        env:
-          DATABASE_URL: postgres://erp:erp_local_only@localhost:5432/erp
 
       - name: Run Playwright E2E Suite
         run: npm run test:e2e
@@ -201,7 +283,6 @@ jobs:
           name: playwright-test-report
           path: playwright-report/
           retention-days: 14
-
 
   # ==========================================
   # 6. Deploy to Cloudflare (Pages & Workers)
@@ -227,25 +308,30 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Install Monorepo Dependencies
-        run: npm install --legacy-peer-deps --no-audit
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            frontend/node_modules
+            middleware/node_modules
+            frontend/apps/web/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'middleware/package-lock.json') }}
 
-      - name: Install Middleware Dependencies
-        run: npm install --prefix middleware --legacy-peer-deps --no-audit
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
 
-      - name: Build Production Assets
-        run: npm run build
+      - name: Build Production Assets (turbo)
+        run: npx turbo run build --filter=sp-plastech-frontend
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL || '/api/v1' }}
           VITE_API_URL: ${{ secrets.VITE_API_URL || 'http://localhost:3000' }}
-
-      - name: Apply Migrations to Hosted Database (Supabase)
-        if: env.HAS_SUPABASE_DB == 'true'
-        env:
-          HAS_SUPABASE_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
-          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
-        run: node scripts/migrate-hosted-db.cjs
 
       - name: Deploy Unified Worker with Static Assets (Wrangler)
         uses: cloudflare/wrangler-action@v3
@@ -258,4 +344,3 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config wrangler.jsonc
-

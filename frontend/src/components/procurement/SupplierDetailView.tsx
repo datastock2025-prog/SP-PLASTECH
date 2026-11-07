@@ -185,7 +185,7 @@ export const SupplierDetailView: React.FC<Props> = ({
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                <span className="font-mono font-semibold text-[#14213D]">{supplier.code}</span> • {supplier.legalName || supplier.name} • Category: <span className="font-medium text-[#14213D]">{supplier.category}</span> • GSTIN: <span className="font-mono">{supplier.bankingTax.taxId}</span>
+                <span className="font-mono font-semibold text-[#14213D]">{supplier.code}</span> • {supplier.legalName || supplier.name} • Category: <span className="font-medium text-[#14213D]">{supplier.category}</span> • GSTIN: <span className="font-mono">{supplier.bankingTax?.taxId || '—'}</span>
               </p>
             </div>
           </div>
@@ -463,23 +463,23 @@ export const SupplierDetailView: React.FC<Props> = ({
               <h3 className="font-bold text-sm text-[#14213D] border-b pb-2">Tax Registration & Compliance</h3>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">GSTIN / Tax Registration</span>
-                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax.taxId}</span>
+                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax?.taxId || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">PAN Card Number</span>
-                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax.panNumber}</span>
+                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax?.panNumber || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">MSME Registered</span>
-                <span className="font-semibold text-[#14213D]">{supplier.bankingTax.msmeRegistered ? 'Yes (Registered)' : 'No'}</span>
+                <span className="font-semibold text-[#14213D]">{supplier.bankingTax?.msmeRegistered ? 'Yes (Registered)' : 'No'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">TDS / Withholding Tax Rate</span>
-                <span className="font-semibold text-[#14213D]">{supplier.bankingTax.withholdingTaxPct}%</span>
+                <span className="font-semibold text-[#14213D]">{supplier.bankingTax?.withholdingTaxPct ?? 0}%</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">E-Invoicing Compliant</span>
-                <span className="font-semibold text-emerald-700">{supplier.bankingTax.eInvoicingEnabled ? 'Enabled & Verified' : 'Disabled'}</span>
+                <span className="font-semibold text-emerald-700">{supplier.bankingTax?.eInvoicingEnabled ? 'Enabled & Verified' : 'Disabled'}</span>
               </div>
             </div>
 
@@ -487,23 +487,23 @@ export const SupplierDetailView: React.FC<Props> = ({
               <h3 className="font-bold text-sm text-[#14213D] border-b pb-2">Bank Account & Remittance Details</h3>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Bank Name</span>
-                <span className="font-semibold text-[#14213D]">{supplier.bankingTax.bankName}</span>
+                <span className="font-semibold text-[#14213D]">{supplier.bankingTax?.bankName || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Account Number</span>
-                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax.accountNumber}</span>
+                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax?.accountNumber || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">IFSC / SWIFT Code</span>
-                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax.ifscOrSwift}</span>
+                <span className="font-mono font-bold text-[#14213D]">{supplier.bankingTax?.ifscOrSwift || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Branch</span>
-                <span className="font-semibold text-[#14213D]">{supplier.bankingTax.branch}</span>
+                <span className="font-semibold text-[#14213D]">{supplier.bankingTax?.branch || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">Payment Channel</span>
-                <span className="font-semibold text-[#14213D]">{supplier.bankingTax.paymentMethod}</span>
+                <span className="font-semibold text-[#14213D]">{supplier.bankingTax?.paymentMethod || '—'}</span>
               </div>
             </div>
           </div>

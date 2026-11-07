@@ -1,12 +1,16 @@
 import { registerResourceRoutes } from '../../core/resource.js';
 import * as zod from '../../schema/zod.js';
-import { withTx, withDrizzleTx, schema } from '../../db.js';
+import { withTx, withDrizzleTx, schema } from '../../database.js';
 import { eq, and, or, sql, isNull } from 'drizzle-orm';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { writeAudit } from '../../core/audit.js';
 
+import { financeReportsRoutes } from './reportsRoutes.js';
+
 export function financeRoutes(r: any) {
+  // Register 56 Financial Reports Engine Routes
+  financeReportsRoutes(r);
   // 1. Chart of Accounts (GL Accounts)
   const glAccountConfig = {
     subject: 'Finance' as const,

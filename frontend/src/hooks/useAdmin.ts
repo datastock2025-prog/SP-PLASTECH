@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '../shared/queryKeys';
 import { apiClient } from '../services/api';
-import { adminEventBus } from '../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import {
   AdminUser,
   AdminRole,
@@ -36,7 +36,7 @@ import { TransporterRecord, transporterFromApi, transporterToApi } from '../serv
 import { masterDataGovernanceService } from '../services/masterDataGovernanceService';
 import { workspaceRbacService } from '../services/workspaceRbacService';
 import { WorkspaceRbacConfig } from '../types/workspaceRbac';
-import { identityApi } from '../features/identity/api';
+import { identityApi } from '../modules/identity/api';
 
 // ============================================================================
 // 1. HEALTH & METRICS
@@ -392,20 +392,26 @@ export function useAdminMachines(plantId?: string) {
     queryFn: async (): Promise<MachineWorkCenterConfig[]> => {
       const res = await apiClient.get<any>('/api/v1/machines', { params: { plantId } });
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((m: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((m: any): MachineWorkCenterConfig => ({
         id: m.id,
-        machineCode: m.code || m.machineCode,
-        machineName: m.name || m.machineName,
+        code: m.code || m.machineCode || '',
+        name: m.name || m.machineName || '',
         plantId: m.plantId || plantId || 'PLANT-01',
-        clampingForceTons: Number(m.tonnage || 180),
-        screwDiameterMm: 45,
-        maxShotWeightGrams: 320,
-        hourlyRateInr: Number(m.hourlyRate || 850),
-        activeStatus: m.status === 'ACTIVE' || m.isActive ? 'Active' : 'Maintenance',
-        connectedPlc: true,
-        ipAddress: '192.168.10.45',
-        lastPreventiveMaintenance: '2026-10-15',
-        totalOperatingHours: 4200,
+        plantName: m.plantName || '',
+        bayNumber: m.bayNumber || '',
+        category: m.category || 'Injection Molding',
+        tonnageRating: Number(m.tonnage || 180),
+        clampingForceKn: Number(m.clampingForceKn || m.tonnage || 1800),
+        tieBarSpacingMm: m.tieBarSpacingMm || '',
+        maxShotWeightGrams: Number(m.maxShotWeightGrams || 320),
+        screwDiameterMm: Number(m.screwDiameterMm || 45),
+        hourlyCostRateInr: Number(m.hourlyRate || m.hourlyCostRateInr || 850),
+        currentStatus: m.status === 'ACTIVE' || m.isActive ? 'Running' : 'Maintenance',
+        plcInterfaceIp: m.ipAddress || m.plcInterfaceIp || '192.168.10.45',
+        energyMeterId: m.energyMeterId || '',
+        oeeTargetPct: Number(m.oeeTargetPct || 85),
+        currentOeePct: Number(m.currentOeePct || 0),
+        assignedMolds: Array.isArray(m.assignedMolds) ? m.assignedMolds : [],
       }));
     },
     staleTime: 1000 * 60 * 3,
@@ -439,17 +445,19 @@ export function useAdminShifts(plantId?: string) {
     queryFn: async (): Promise<ShiftCalendarConfig[]> => {
       const res = await apiClient.get<any>('/api/v1/shifts');
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((s: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((s: any): ShiftCalendarConfig => ({
         id: s.id,
-        shiftCode: s.code || s.shiftCode,
-        shiftName: s.name || s.shiftName,
-        plantId: s.plantId || plantId || 'ALL',
+        shiftCode: s.code || s.shiftCode || '',
+        shiftName: s.name || s.shiftName || '',
         startTime: s.startTime || s.start_time || '09:00',
         endTime: s.endTime || s.end_time || '18:00',
         durationHours: Number(s.durationHours || 8),
-        breakDurationMinutes: s.breakDurationMinutes || 30,
-        active: Boolean(s.isActive ?? true),
+        handoverBufferMinutes: Number(s.handoverBufferMinutes || 15),
+        paidBreakMinutes: Number(s.paidBreakMinutes || s.breakDurationMinutes || 30),
+        shiftAllowanceInr: Number(s.shiftAllowanceInr || 0),
         isNightShift: Boolean(s.isNightShift),
+        appliesToPlants: Array.isArray(s.appliesToPlants) ? s.appliesToPlants : (s.plantId ? [s.plantId] : (plantId ? [plantId] : ['ALL'])),
+        status: s.isActive === false ? 'Suspended' : 'Active',
       }));
     },
     staleTime: 1000 * 60 * 5,
@@ -507,14 +515,17 @@ export function useAdminReasonCodes(category?: string) {
     queryFn: async (): Promise<ReasonCodeItem[]> => {
       const res = await apiClient.get<any>('/api/v1/reason-codes', { params: { category } });
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((r: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((r: any): ReasonCodeItem => ({
         id: r.id,
-        code: r.code,
-        category: r.category,
-        description: r.description,
-        active: Boolean(r.isActive ?? r.is_active ?? true),
-        isSystemStandard: true,
-        resolutionActionRequired: false,
+        code: r.code || '',
+        title: r.title || r.description || r.code || '',
+        subCategory: r.subCategory || r.category || '',
+        description: r.description || '',
+        severity: r.severity || 'Medium',
+        affectsOEE: Boolean(r.affectsOEE ?? false),
+        defaultAction: r.defaultAction || '',
+        isActive: Boolean(r.isActive ?? r.is_active ?? true),
+        department: r.department || 'Operations',
       }));
     },
     staleTime: 1000 * 60 * 5,
@@ -633,15 +644,23 @@ export function useAdminCompanyProfile() {
       const data = res.data?.data || res.data || {};
       return {
         companyName: data.companyName || 'SP-PLASTECH Polymer Industries',
-        legalName: data.legalName || data.companyName || 'SP-PLASTECH Polymer Industries Private Limited',
-        taxIdGstin: data.gstin || '27AABCS1429B1Z4',
-        panNumber: data.pan || 'AABCS1429B',
-        corporateIdentificationNumber: data.cin || 'U25209MH2018PTC312456',
-        registeredAddress: data.registeredAddress || 'Chakan MIDC Phase II, Pune, Maharashtra',
-        currency: data.currency || 'INR',
-        fiscalYearStart: data.fiscalYearStart || '04-01',
-        version: data.version || 1,
-        ...data,
+        legalEntityName: data.legalEntityName || data.legalName || data.companyName || 'SP-PLASTECH Polymer Industries Private Limited',
+        brandName: data.brandName || data.companyName || 'SP-PLASTECH',
+        cin: data.cin || 'U25209MH2018PTC312456',
+        pan: data.pan || 'AABCS1429B',
+        gstinCorporate: data.gstinCorporate || data.gstin || '27AABCS1429B1Z4',
+        tan: data.tan || '',
+        registeredOffice: data.registeredOffice || data.registeredAddress || 'Chakan MIDC Phase II, Pune, Maharashtra',
+        corporateOffice: data.corporateOffice || '',
+        website: data.website || '',
+        supportEmail: data.supportEmail || '',
+        contactNumber: data.contactNumber || '',
+        fiscalYearStartMonth: data.fiscalYearStartMonth || data.fiscalYearStart || '04',
+        baseCurrency: data.baseCurrency || data.currency || 'INR',
+        currencySymbol: data.currencySymbol || '₹',
+        timeZone: data.timeZone || 'Asia/Kolkata',
+        dateFormat: data.dateFormat || 'DD-MM-YYYY',
+        plants: Array.isArray(data.plants) ? data.plants : [],
       };
     },
     staleTime: 1000 * 60 * 10,
@@ -655,13 +674,13 @@ export function useSaveAdminCompanyProfile() {
       const res = await apiClient.patch('/api/v1/company-settings', {
         version: (profile as any).version || 1,
         companyName: profile.companyName,
-        legalName: (profile as any).legalEntityName || profile.legalName,
-        cin: profile.corporateIdentificationNumber || (profile as any).cin,
-        pan: profile.panNumber || (profile as any).pan,
-        gstin: profile.taxIdGstin || (profile as any).gstinCorporate || (profile as any).gstin,
-        currency: profile.currency || (profile as any).baseCurrency,
-        fiscalYearStart: profile.fiscalYearStart || '04-01',
-        registeredAddress: profile.registeredAddress || (profile as any).registeredOffice,
+        legalName: profile.legalEntityName,
+        cin: profile.cin,
+        pan: profile.pan,
+        gstin: profile.gstinCorporate,
+        currency: profile.baseCurrency,
+        fiscalYearStart: profile.fiscalYearStartMonth,
+        registeredAddress: profile.registeredOffice,
       });
       return res.data?.data || res.data;
     },
@@ -680,14 +699,18 @@ export function useAdminNumberingSeries() {
     queryFn: async (): Promise<NumberingSequence[]> => {
       const res = await apiClient.get<any>('/api/v1/numbering-series');
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((s: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((s: any): NumberingSequence => ({
         id: s.id,
-        documentType: s.seriesCode || s.entityType,
+        documentType: s.seriesCode || s.entityType || '',
+        module: s.module || s.entityType || 'General',
         prefix: s.prefix || '',
         suffix: s.suffix || '',
         currentSequence: Number(s.currentNumber ?? s.currentValue ?? 1000),
         zeroPadding: Number(s.paddingDigits ?? s.padding_digits ?? 5),
+        resetFrequency: s.resetFrequency || 'Never',
         samplePreview: `${s.prefix || ''}${String(s.currentNumber ?? s.currentValue ?? 1000).padStart(s.paddingDigits ?? 5, '0')}${s.suffix || ''}`,
+        allowManualOverride: Boolean(s.allowManualOverride ?? false),
+        lastGeneratedOn: s.lastGeneratedOn || '',
       }));
     },
     staleTime: 1000 * 60 * 5,
@@ -1003,14 +1026,19 @@ export function useAdminUserGroups() {
     queryFn: async (): Promise<UserGroup[]> => {
       const res = await apiClient.get<any>('/api/v1/user-groups');
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((g: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((g: any): UserGroup => ({
         id: g.id,
-        code: g.code || g.groupCode,
-        name: g.name || g.groupName,
-        description: g.description || '',
+        name: g.name || g.groupName || '',
+        code: g.code || g.groupCode || '',
         department: g.department || 'Operations',
-        membersCount: Number(g.userCount || 0),
-        active: Boolean(g.isActive ?? true),
+        description: g.description || '',
+        membersCount: Number(g.userCount || g.membersCount || 0),
+        rolesAssigned: Array.isArray(g.rolesAssigned) ? g.rolesAssigned : [],
+        plantAccess: Array.isArray(g.plantAccess) ? g.plantAccess : [],
+        supervisorName: g.supervisorName || '',
+        status: g.isActive === false ? 'Inactive' : 'Active',
+        createdDate: g.createdDate || '',
+        tags: Array.isArray(g.tags) ? g.tags : [],
       }));
     },
     staleTime: 1000 * 60 * 5,
@@ -1091,15 +1119,24 @@ export function useAdminNotificationTemplates() {
     queryFn: async (): Promise<NotificationTemplate[]> => {
       const res = await apiClient.get<any>('/api/v1/document-templates');
       const rows = res.data?.data || res.data || [];
-      return (Array.isArray(rows) ? rows : []).map((t: any) => ({
+      return (Array.isArray(rows) ? rows : []).map((t: any): NotificationTemplate => ({
         id: t.id,
-        code: t.docType || t.name,
-        name: t.name,
-        channel: 'EMAIL',
-        subject: t.subjectTemplate || '',
-        templateBody: t.bodyTemplate || '',
-        triggerEvent: t.docType || 'EVENT',
-        enabled: Boolean(t.isActive ?? true),
+        templateCode: t.docType || t.templateCode || t.name || '',
+        templateName: t.name || t.templateName || '',
+        module: t.module || 'General',
+        triggerEvent: t.docType || t.triggerEvent || 'EVENT',
+        channels: {
+          inApp: Boolean(t.channels?.inApp ?? true),
+          email: Boolean(t.channels?.email ?? true),
+          sms: Boolean(t.channels?.sms ?? false),
+          whatsapp: Boolean(t.channels?.whatsapp ?? false),
+        },
+        emailSubject: t.subjectTemplate || t.emailSubject || '',
+        messageBody: t.bodyTemplate || t.messageBody || '',
+        availablePlaceholders: Array.isArray(t.availablePlaceholders) ? t.availablePlaceholders : [],
+        recipientRoles: Array.isArray(t.recipientRoles) ? t.recipientRoles : [],
+        isActive: Boolean(t.isActive ?? true),
+        lastUpdated: t.lastUpdated || '',
       }));
     },
     staleTime: 1000 * 60 * 5,

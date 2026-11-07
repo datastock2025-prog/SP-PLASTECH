@@ -1,8 +1,8 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { registerResourceRoutes } from '../../core/resource.js';
 import * as zod from '../../schema/zod.js';
-import { withDrizzleTx } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { patchRow } from '../../core/query.js';
 import {
@@ -13,9 +13,13 @@ import {
   salesOrderLines,
   salesOrders,
   customers,
-} from '../../schema/erp.js';
+} from '../../schema/business.js';
+
+import { salesReportsRoutes } from './reportsRoutes.js';
 
 export function salesRoutes(r: any) {
+  // Register 27 Sales & Dispatch Reports Routes
+  salesReportsRoutes(r);
   registerResourceRoutes(r, '/customers', {
     subject: 'Customer',
     table: 'customers',

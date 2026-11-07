@@ -1,6 +1,6 @@
 import { createSelectSchema } from 'drizzle-zod';
 import { z } from 'zod';
-import { items } from '../schema/erp.js';
+import { items } from '../schema/business.js';
 
 /**
  * Normalizes input keys: converts camelCase to database snake_case and bridges legacy UI aliases

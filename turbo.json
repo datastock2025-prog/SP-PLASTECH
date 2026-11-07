@@ -1,0 +1,86 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "stream",
+  "globalDependencies": [
+    "tsconfig.json",
+    ".env"
+  ],
+  "globalEnv": [
+    "NODE_ENV",
+    "CI",
+    "VITE_API_BASE_URL",
+    "VITE_API_URL",
+    "DATABASE_URL",
+    "AUTH_DATABASE_URL"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "frontend/dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/playwright-report/**",
+        "!**/test-results/**"
+      ]
+    },
+    "lint": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/dist/**"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/dist/**"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!**/dist/**",
+        "!**/playwright-report/**",
+        "!**/test-results/**"
+      ]
+    },
+    "check:boundaries": {
+      "outputs": [],
+      "cache": true
+    },
+    "check:circular": {
+      "outputs": [],
+      "cache": true
+    },
+    "check:storage": {
+      "outputs": [],
+      "cache": true
+    },
+    "check:sql": {
+      "outputs": [],
+      "cache": true
+    },
+    "check:licenses": {
+      "outputs": [],
+      "cache": true
+    },
+    "check:size": {
+      "dependsOn": ["build"],
+      "outputs": [],
+      "cache": true
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { E2E_ADMIN_PASSWORD, E2E_ADMIN_USER } from '../global-setup';
+import { E2E_ADMIN_PASSWORD, E2E_ADMIN_USER } from '../setup/global-setup';
 
 test.describe('Connected Smoke Test Suite (Web -> API -> Postgres)', () => {
   test('C0-01: Connected smoke lifecycle: sign in -> open Items -> create item -> reload -> item persists -> sign out', async ({ page }) => {

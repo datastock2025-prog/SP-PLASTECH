@@ -2,12 +2,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { config, resolveDevSecret } from './config.js';
-import { getGlobalPool, initNodeDatabase, closeNodeDatabase } from './db.js';
-import { createAuth } from './auth.js';
+import { getGlobalPool, initNodeDatabase, closeNodeDatabase } from './database.js';
+import { createAuth } from './modules/identity/auth.js';
 import { buildApp } from './app.js';
-import { verifySchemaVersion } from './migrate.js';
-import { bootstrap } from './bootstrap.js';
-import { getJobBoss, stopJobBoss } from './jobs.js';
+import { verifySchemaVersion } from './schemaMigrations.js';
+import { bootstrap } from './db/firstRunSetup.js';
+import { getJobBoss, stopJobBoss } from './jobs/index.js';
 import { startChangeListener } from './core/events.js';
 
 async function main() {

@@ -1,6 +1,6 @@
 import { desc, isNull, sql } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import {
   workOrders,
@@ -13,7 +13,7 @@ import {
   downtimeLogs,
   qcInspections,
   deliveryChallans,
-} from '../../schema/erp.js';
+} from '../../schema/business.js';
 
 export function analyticsRoutes(r: any) {
   // 1. Executive KPIs Summary
@@ -134,7 +134,7 @@ export function analyticsRoutes(r: any) {
         .from(downtimeLogs)
         .where(isNull(downtimeLogs.deletedAt))
         .groupBy(downtimeLogs.category)
-        .orderBy(desc(sql`total_minutes`))
+        .orderBy(desc(sql`COALESCE(SUM(${downtimeLogs.durationMinutes}::numeric), 0)`))
         .limit(10);
 
       const records = machines.map((m) => ({

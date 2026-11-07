@@ -24,7 +24,7 @@ import {
   masterDataGovernanceService,
   MasterDataChangeRequest,
 } from '../../services/masterDataGovernanceService';
-import { adminEventBus } from '../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { ItemMaster } from '../../types';
 
 interface AdminApprovalsModalProps {

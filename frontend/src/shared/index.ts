@@ -4,7 +4,7 @@
 // ============================================================================
 
 // Centralized API Client & TanStack Query Provider
-export { apiClient } from './api/client';
+export { apiClient } from '../services/api';
 export { QueryProvider, queryClient } from './providers/QueryProvider';
 
 // Ephemeral UI State (Zustand)

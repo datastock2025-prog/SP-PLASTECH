@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { E2E_ADMIN_PASSWORD, E2E_ADMIN_USER } from '../global-setup';
+import { E2E_ADMIN_PASSWORD, E2E_ADMIN_USER } from '../setup/global-setup';
 
 test.describe('Item Master Enterprise Approval, Governance & Live Audit Ledger', () => {
   test('Item approval workflow, field locking, purchasing wizard, and WIP routing', async ({ page }) => {

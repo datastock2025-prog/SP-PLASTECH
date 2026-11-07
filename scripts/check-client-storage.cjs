@@ -2,8 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const targetDirs = [
-  path.resolve(__dirname, '../frontend/src'),
-  path.resolve(__dirname, '../frontend/apps')
+  path.resolve(__dirname, '../frontend/src')
 ];
 
 function scanFile(filePath) {

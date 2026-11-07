@@ -1,8 +1,8 @@
 import { registerResourceRoutes } from '../../core/resource.js';
 import * as zod from '../../schema/zod.js';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
-import { withDrizzleTx } from '../../db.js';
-import { AppError, can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { AppError, can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { z } from 'zod';
 import { writeAudit } from '../../core/audit.js';

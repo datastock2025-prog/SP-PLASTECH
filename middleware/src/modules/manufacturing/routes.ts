@@ -1,11 +1,11 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { registerResourceRoutes } from '../../core/resource.js';
-import { withDrizzleTx } from '../../db.js';
-import { can, wrap, type Actor } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { can, wrap, type Actor } from '../../middleware/index.js';
 import type { Req, Res } from '../../router.js';
 import { idCondition, patchRow, type ScopedTable } from '../../core/query.js';
-import { workOrders, stockMovementLedger, items, warehouseStock, billOfMaterials } from '../../schema/erp.js';
+import { workOrders, stockMovementLedger, items, warehouseStock, billOfMaterials } from '../../schema/business.js';
 import * as schema from '../../schema/index.js';
 import * as zod from '../../schema/zod.js';
 

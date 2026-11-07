@@ -36,4 +36,5 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   params?: Record<string, any>;
   skipAuth?: boolean;
+  signal?: AbortSignal;
 }

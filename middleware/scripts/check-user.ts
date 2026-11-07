@@ -1,4 +1,4 @@
-import { pool } from '../src/db.js';
+import { pool } from '../src/database.js';
 import { verifyPassword } from '../src/hash.js';
 
 async function main() {

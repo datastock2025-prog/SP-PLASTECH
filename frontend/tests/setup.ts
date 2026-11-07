@@ -1,4 +1,8 @@
 // Global Vitest Environment Setup
+if (typeof globalThis.window === 'undefined') {
+  (globalThis as any).window = globalThis;
+}
+
 if (typeof globalThis.localStorage === 'undefined') {
   const store = new Map<string, string>();
   globalThis.localStorage = {

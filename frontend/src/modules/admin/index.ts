@@ -2,7 +2,7 @@
 // DOMAIN MODULE: ADMIN, SECURITY & SYSTEM GOVERNANCE
 // Modular Monolithic Architecture — Reboot ERP
 // ============================================================================
-export { AdminViews } from '../../../apps/web/src/modules/identity';
+export { AdminViews } from '../identity/screens/AdminViews';
 export {
   systemHealth,
   adminUsers,

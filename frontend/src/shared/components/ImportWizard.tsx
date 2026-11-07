@@ -11,7 +11,7 @@ import {
   RotateCcw,
   Layers,
 } from 'lucide-react';
-import { useDryRunImport, useCommitImport } from '../../features/identity/useIdentity';
+import { useDryRunImport, useCommitImport } from '../../modules/identity/useIdentity';
 
 export interface ImportWizardProps {
   onComplete?: () => void;

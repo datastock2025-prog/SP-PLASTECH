@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ManufacturingBomWizardState } from './types';
 import { masterDataGovernanceService } from '../../../services/masterDataGovernanceService';
-import { adminEventBus } from '../../../services/adminService';
+import { adminEventBus } from '@/src/services/adminEventBus';
 import { systemSettingsService } from '../../../services/systemSettingsService';
 import {
   DollarSign,

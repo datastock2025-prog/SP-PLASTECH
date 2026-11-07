@@ -1,10 +1,11 @@
 // ============================================================================
-// DOMAIN MODULE: SALES & ORDER MANAGEMENT
-// Modular Monolithic Architecture — Reboot ERP
+// SALES MODULE: PUBLIC API
+// Modular Monolithic Architecture — apps/web/src/modules/sales/index.ts
 // ============================================================================
 
+export { SalesViews } from './screens/SalesViews';
+
 export {
-  SalesViews,
   useSales,
   useSalesOrders,
   useSaveSalesOrder,
@@ -12,36 +13,43 @@ export {
   useSaveQuotation,
   useSalesRmas,
   useSaveSalesRma,
-  salesApi,
-  salesRoutes,
-} from '../../../apps/web/src/modules/sales';
+} from './api/useSales';
+
+export { salesApi } from './api/salesApi';
+export { salesRoutes } from './routes';
 
 export {
-  initialSalesOrders,
-  initialCustomers,
-  initialQuotations,
-  INITIAL_RMAS,
-} from '../../data/initialData';
-
-export {
-  SALES_CUSTOMERS,
-  SALES_CONTRACTS,
-  SALES_QUOTATIONS,
-  SALES_ORDERS,
-  SALES_PRICE_LISTS,
-  SALES_REBATES,
-  CUSTOMER_CREDIT_EXPOSURES,
-  SALES_BILLING_RECORDS,
-  SALES_BACKORDERS,
-  SALES_FORECAST_DATA,
-  CUSTOMER_COMPLAINTS,
-} from '../../data/salesData';
+  SalesOrderSchema,
+  SalesOrderLineSchema,
+  CreateSalesOrderInputSchema,
+  UpdateSalesOrderInputSchema,
+  CustomerSchema,
+  SalesQuotationSchema,
+  DeliveryChallanSchema,
+  createSalesOrderSchema,
+} from './model/salesSchemas';
 
 export type {
+  SalesOrderContract,
+  SalesOrderLineContract,
+  CreateSalesOrderContract,
+  UpdateSalesOrderContract,
+  CustomerContract,
+  SalesQuotationContract,
+  DeliveryChallanContract,
+  CreateSalesOrderFormValues,
   SalesOrder,
   Customer,
   Quotation,
-  ReturnMerchandise,
-} from '../../types';
+  SalesQuotation,
+} from './model/salesSchemas';
 
-export * from '../../services/nic';
+// Key sub-components
+export { SalesDashboardView } from './components/SalesDashboardView';
+export { SalesOrderListView } from './components/SalesOrderListView';
+export { SalesOrderDetailView } from './components/SalesOrderDetailView';
+export { SalesQuotationListView } from './components/SalesQuotationListView';
+export { QuotationDetailView } from './components/QuotationDetailView';
+export { CustomerMasterListView } from './components/CustomerMasterListView';
+export { CustomerDetailView } from './components/CustomerDetailView';
+export { SalesStatusBadge } from './components/SalesStatusBadge';

@@ -32,7 +32,7 @@ export default defineConfig({
       },
     },
   ],
-  globalSetup: './e2e/global-setup.ts',
+  globalSetup: './e2e/setup/global-setup.ts',
   webServer: [
     {
       command: 'npm run dev',

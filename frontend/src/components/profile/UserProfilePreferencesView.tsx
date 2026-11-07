@@ -43,8 +43,8 @@ import {
   useSessions,
   useRevokeSession,
   useRevokeOtherSessions,
-} from '../../features/identity/useIdentity';
-import type { Me, Preferences } from '../../features/identity/types';
+} from '../../modules/identity/useIdentity';
+import type { Me, Preferences } from '../../modules/identity/types';
 
 export interface UserProfilePreferences {
   // Identity & Contact

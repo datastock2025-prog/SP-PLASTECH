@@ -1,43 +1,56 @@
 // ============================================================================
-// DOMAIN MODULE: FINANCE & COST ACCOUNTING
-// Modular Monolithic Architecture — Reboot ERP
+// FINANCE MODULE: PUBLIC API
+// Modular Monolithic Architecture — apps/web/src/modules/finance/index.ts
 // ============================================================================
 
+export { FinanceViews, financeRoutes } from './routes';
+
 export {
-  FinanceViews,
   useFinance,
   useAccounts,
   useSaveAccount,
   useJournalEntries,
   useSaveJournalEntry,
-  financeApi,
-  financeRoutes,
-  FinanceDashboardView,
-  ChartOfAccountsView,
-  JournalEntriesView,
-  AccountsPayableDashView,
-  AccountsReceivableDashView,
-  CustomerInvoicesView,
-  CostCentersView,
-  ProductCostingView,
-  ProductionVarianceView,
-  PeriodCloseView,
-  FixedAssetsView,
-  UnifiedLedgerWorkspace,
-} from '../../../apps/web/src/modules/finance';
+} from './api/useFinance';
+
+export { financeApi } from './api/financeApi';
 
 export {
-  initialAccounts,
-  initialJournalEntries,
-  initialCostCenters,
-} from '../../data/initialData';
+  AccountSchema,
+  CreateAccountInputSchema,
+  UpdateAccountInputSchema,
+  JournalEntryLineSchema,
+  JournalEntrySchema,
+  CreateJournalEntryInputSchema,
+  CostCenterSchema,
+  FixedAssetSchema,
+  journalEntryFormSchema,
+} from './model/financeSchemas';
 
 export type {
+  AccountContract,
+  CreateAccountContract,
+  UpdateAccountContract,
+  JournalEntryLineContract,
+  JournalEntryContract,
+  CreateJournalEntryContract,
+  CostCenterContract,
+  FixedAssetContract,
+  JournalEntryFormValues,
   Account,
   JournalEntry,
-  CostCenter,
-  FixedAsset,
-  ProductionVariance,
-  CustomerInvoice,
-  SupplierInvoice,
-} from '../../types';
+} from './model/financeSchemas';
+
+// Core finance & ledger Sub-components
+export { FinanceDashboardView } from './components/FinanceDashboardView';
+export { ChartOfAccountsView } from './components/ChartOfAccountsView';
+export { JournalEntriesView } from './components/JournalEntriesView';
+export { AccountsPayableDashView } from './components/AccountsPayableDashView';
+export { AccountsReceivableDashView } from './components/AccountsReceivableDashView';
+export { CustomerInvoicesView } from './components/CustomerInvoicesView';
+export { CostCentersView } from './components/CostCentersView';
+export { ProductCostingView } from './components/ProductCostingView';
+export { ProductionVarianceView } from './components/ProductionVarianceView';
+export { PeriodCloseView } from './components/PeriodCloseView';
+export { FixedAssetsView } from './components/FixedAssetsView';
+export { UnifiedLedgerWorkspace } from './components/ledger/UnifiedLedgerWorkspace';

@@ -202,7 +202,7 @@ export interface SupplierMaster {
   creditLimit?: number;
   contacts: SupplierContact[];
   addresses: SupplierAddress[];
-  bankingTax: SupplierBankTax;
+  bankingTax?: SupplierBankTax;
   itemsSupplied: SupplierItemSupplied[];
   priceLists: SupplierPriceListEntry[];
   documents: SupplierDocument[];

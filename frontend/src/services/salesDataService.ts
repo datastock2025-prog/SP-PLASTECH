@@ -288,7 +288,7 @@ class SalesDataService {
     const current = this.inMemoryOrders || this.getSalesOrdersSync();
     const target = current.find((o) => o.id === soId || (o as any).soNumber === soId);
     if (target) {
-      target.status = 'Approved';
+      target.status = 'Confirmed';
       if (!target.auditTrail) target.auditTrail = [];
       target.auditTrail.push({
         action: 'Sales Order Approved & Released to Shop Floor',

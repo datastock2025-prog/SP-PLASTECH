@@ -1,59 +1,43 @@
 // ============================================================================
-// DOMAIN MODULE: HUMAN RESOURCES & WORKFORCE MANAGEMENT
-// Modular Monolithic Architecture — Reboot ERP
+// HR MODULE: PUBLIC API
+// Modular Monolithic Architecture — apps/web/src/modules/hr/index.ts
 // ============================================================================
 
+export { HrViews, hrRoutes } from './routes';
+
 export {
-  HrViews,
   useHr,
   useEmployees,
   useSaveEmployee,
   useAttendance,
   useShiftRosters,
-  hrApi,
-  hrRoutes,
-  HrAttendanceView,
-  HrCommandCenter,
-  HrComplianceContractView,
-  HrEmployeeDetailView,
-  HrEmployeeListView,
-  HrLeaveOvertimeView,
-  HrOnboardingOffboardingView,
-  HrOrgStructureView,
-  HrPayrollView,
-  HrReportsAnalyticsView,
-  HrSafetyPpeView,
-  HrShiftRosterView,
-  HrSkillsTrainingView,
-} from '../../../apps/web/src/modules/hr';
+} from './api/useHr';
+
+export { hrApi } from './api/hrApi';
 
 export {
-  INITIAL_HR_DEPARTMENTS,
-  INITIAL_HR_DESIGNATIONS,
-  INITIAL_HR_EMPLOYEES,
-  INITIAL_HR_ATTENDANCE,
-  INITIAL_HR_SHIFTS,
-  INITIAL_HR_ROSTER,
-  INITIAL_HR_SHIFT_ROSTER,
-  INITIAL_HR_LEAVES,
-  INITIAL_HR_OVERTIME,
-  INITIAL_HR_TRAININGS,
-  INITIAL_HR_SKILL_MATRIX,
-  INITIAL_HR_INCIDENTS,
-  INITIAL_HR_PPE_MASTER,
-  INITIAL_HR_PPE_ISSUES,
-  INITIAL_HR_PAYROLL_ROWS,
-  INITIAL_HR_PAYROLL_INPUTS,
-  INITIAL_HR_LABOR_ALLOCATION,
-  INITIAL_HR_COMPLIANCE_DOCS,
-  INITIAL_HR_CONTRACT_AGENCIES,
-  INITIAL_HR_PPE_INVENTORY,
-  INITIAL_HR_SAFETY_INCIDENTS,
-  INITIAL_HR_SKILLS_MATRIX,
-  INITIAL_HR_AUDIT_LOGS,
-} from '../../data/hrData';
+  EmployeeSchema,
+  CreateEmployeeInputSchema,
+  UpdateEmployeeInputSchema,
+  AttendanceRecordSchema,
+  ShiftRosterSchema,
+  PayrollRunSchema,
+  SkillCertificationSchema,
+  EmployeeStatusEnum,
+  SkillLevelEnum,
+  AttendanceStatusEnum,
+  employeeFormSchema,
+} from './model/hrSchemas';
 
 export type {
+  EmployeeContract,
+  CreateEmployeeContract,
+  UpdateEmployeeContract,
+  AttendanceRecordContract,
+  ShiftRosterContract,
+  PayrollRunContract,
+  SkillCertificationContract,
+  EmployeeFormValues,
   HrEmployee,
   HrDepartment,
   HrAttendanceRecord,
@@ -71,4 +55,26 @@ export type {
   HrComplianceDoc,
   HrContractAgency,
   HrAuditEntry,
-} from '../../types';
+  HrDesignation,
+  HrTrainingProgram,
+  HrPpeInventoryItem,
+  HrEmployeeStatus,
+  HrEmployeeType,
+  HrAttendanceStatus,
+  HrSkillMatrixRecord,
+} from './model/hrSchemas';
+
+// HR Sub-components
+export { HrAttendanceView } from './components/HrAttendanceView';
+export { HrCommandCenter } from './components/HrCommandCenter';
+export { HrComplianceContractView } from './components/HrComplianceContractView';
+export { HrEmployeeDetailView } from './components/HrEmployeeDetailView';
+export { HrEmployeeListView } from './components/HrEmployeeListView';
+export { HrLeaveOvertimeView } from './components/HrLeaveOvertimeView';
+export { HrOnboardingOffboardingView } from './components/HrOnboardingOffboardingView';
+export { HrOrgStructureView } from './components/HrOrgStructureView';
+export { HrPayrollView } from './components/HrPayrollView';
+export { HrReportsAnalyticsView } from './components/HrReportsAnalyticsView';
+export { HrSafetyPpeView } from './components/HrSafetyPpeView';
+export { HrShiftRosterView } from './components/HrShiftRosterView';
+export { HrSkillsTrainingView } from './components/HrSkillsTrainingView';

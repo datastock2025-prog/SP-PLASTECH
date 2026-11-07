@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import { registerResourceRoutes } from '../../core/resource.js';
-import { withDrizzleTx } from '../../db.js';
-import { AppError, can, wrap } from '../../middleware.js';
+import { withDrizzleTx } from '../../database.js';
+import { AppError, can, wrap } from '../../middleware/index.js';
 import { ctx } from '../../core/query.js';
-import { stockMovementLedger, warehouseStock } from '../../schema/erp.js';
+import { stockMovementLedger, warehouseStock } from '../../schema/business.js';
 import * as zod from '../../schema/zod.js';
 
 export function warehouseRoutes(r: any) {

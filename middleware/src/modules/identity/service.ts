@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { hashPassword } from '../../auth.js';
+import { hashPassword } from './auth.js';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq, and, isNull, inArray, sql } from 'drizzle-orm';
-import { schema, type DrizzleTransaction } from '../../db.js';
-import { AppError, type Actor } from '../../middleware.js';
+import { schema, type DrizzleTransaction } from '../../database.js';
+import { AppError, type Actor } from '../../middleware/index.js';
 
 export interface NewUserInput {
   tenantId: string;

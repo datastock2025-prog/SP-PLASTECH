@@ -33,7 +33,7 @@ export {
   ScmReportsView,
   ScmSettingsView,
   ScmRbacView,
-} from '../../../apps/web/src/modules/planning';
+} from '../planning';
 
 
 export type {

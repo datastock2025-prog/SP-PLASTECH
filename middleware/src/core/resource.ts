@@ -12,13 +12,13 @@ import type { PoolClient } from 'pg';
 import { and, count, desc, eq, getTableColumns } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { is } from 'drizzle-orm';
-import { withDrizzleTx } from '../db.js';
+import { withDrizzleTx } from '../database.js';
 import { AppError } from './errors.js';
-import { can, wrap, type Actor } from '../middleware.js';
-import type { Subject } from '../ability.js';
+import { can, wrap, type Actor } from '../middleware/index.js';
+import type { Subject } from './ability.js';
 import type { Req, Res } from '../router.js';
 import * as schema from '../schema/index.js';
-import { auditLogs } from '../schema/erp.js';
+import { auditLogs } from '../schema/business.js';
 import {
   filterConditions, findOne, insertRow, listPage, plantScope, searchCondition, softDelete, tenantScope, updateRow, withIdempotency,
   type ScopedTable,

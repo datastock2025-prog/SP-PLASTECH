@@ -1792,3 +1792,87 @@ tbody tr:last-child td {
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+
+/* ==========================================================================
+   ENTERPRISE REPORT PRINT STYLESHEET (A4 Formal Report Standard)
+   Eliminates all web UI clutter; prints pristine formal report documents.
+   ========================================================================== */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm 10mm 8mm 10mm;
+  }
+
+  /* Reset body and document viewport for printing */
+  html, body {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    font-size: 11px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide all application navigation, sidebars, headers, toolbars, buttons, dialogs */
+  aside,
+  nav,
+  header:not(.printable-header),
+  [role="navigation"],
+  button,
+  input,
+  select,
+  .print\:hidden,
+  div[class*="sidebar"],
+  div[class*="Cookie"],
+  div[class*="QuickActions"] {
+    display: none !important;
+  }
+
+  /* Force display of the formal report paper */
+  .printable-report-paper {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  /* Tables in print: full width, clean bordered, repeating headers */
+  .printable-report-paper table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto;
+  }
+
+  .printable-report-paper thead {
+    display: table-header-group !important;
+  }
+
+  .printable-report-paper tfoot {
+    display: table-footer-group !important;
+  }
+
+  .printable-report-paper tr {
+    page-break-inside: avoid !important;
+    page-break-after: auto;
+  }
+
+  .printable-report-paper th,
+  .printable-report-paper td {
+    padding: 4px 6px !important;
+  }
+
+  .printable-report-paper .statutory-signatures {
+    page-break-inside: avoid !important;
+    margin-top: 24px !important;
+    padding-top: 12px !important;
+  }
+}
