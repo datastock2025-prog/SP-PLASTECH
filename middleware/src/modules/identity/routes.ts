@@ -574,7 +574,7 @@ export function identityRoutes(r: any, auth: Auth) {
       username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/, 'Use 3-40 letters, digits, . _ -'),
       email: z.string().trim().toLowerCase().email().max(200),
       roleId: z.string().uuid(),
-      phone: optStr(40), badgeId: optStr(40), department: optStr(100), designation: optStr(100), assignedShift: optStr(20),
+      phone: optStr(40), badgeId: optStr(40), department: optStr(100), designation: optStr(100), assignedShift: optStr(40),
       plantIds: z.array(z.string().uuid()).max(100).default([]),
     }).strict().parse(req.body);
     const tempPassword = generateTempPassword();
@@ -600,7 +600,7 @@ export function identityRoutes(r: any, auth: Auth) {
     const b = z.object({
       version: z.number().int().min(1),
       fullName: str(120).optional(), roleId: z.string().uuid().optional(),
-      phone: optStr(40), badgeId: optStr(40), department: optStr(100), designation: optStr(100), assignedShift: optStr(20),
+      phone: optStr(40), badgeId: optStr(40), department: optStr(100), designation: optStr(100), assignedShift: optStr(40),
       plantIds: z.array(z.string().uuid()).max(100).optional(),
     }).strict().parse(req.body);
     if (id === a.userId && b.roleId && b.roleId !== a.roleId) throw new AppError(403, 'FORBIDDEN', 'You cannot change your own role');
