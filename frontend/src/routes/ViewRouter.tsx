@@ -5,6 +5,7 @@ import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { UnauthorizedScreen } from '../components/common/UnauthorizedScreen';
 import { ModuleLoadingFallback } from '../components/common/ModuleLoadingFallback';
 import { useUI } from '../shared/context/UIContext';
+import { getModuleComponent } from './moduleChunks';
 
 // Workspace & Utility Lazy Loaded Views
 const PromptBuilder = React.lazy(() => import('../shared/components/PromptBuilder').then((m) => ({ default: m.PromptBuilder })));
@@ -15,21 +16,45 @@ const WorkspaceNotificationsView = React.lazy(() => import('../modules/workspace
 const WorkspaceSavedViewsView = React.lazy(() => import('../modules/workspace/components/WorkspaceHomeTools').then((m) => ({ default: m.WorkspaceSavedViewsView })));
 const WorkspaceRecentRecordsView = React.lazy(() => import('../modules/workspace/components/WorkspaceHomeTools').then((m) => ({ default: m.WorkspaceRecentRecordsView })));
 
-// Domain-driven Lazy Loaded Views
-const MasterDataViews = React.lazy(() => import('../modules/masterdata/screens/MasterDataViews').then((m) => ({ default: m.MasterDataViews })));
-const EngineeringViews = React.lazy(() => import('../modules/engineering/screens/EngineeringViews').then((m) => ({ default: m.EngineeringViews })));
-const ManufacturingViews = React.lazy(() => import('../modules/manufacturing/screens/ManufacturingViews').then((m) => ({ default: m.ManufacturingViews })));
-const ProcurementViews = React.lazy(() => import('../modules/procurement/screens/ProcurementViews').then((m) => ({ default: m.ProcurementViews })));
-const WarehouseViews = React.lazy(() => import('../modules/warehouse/screens/WarehouseViews').then((m) => ({ default: m.WarehouseViews })));
-const SalesViews = React.lazy(() => import('../modules/sales/screens/SalesViews').then((m) => ({ default: m.SalesViews })));
-const FinanceViews = React.lazy(() => import('../modules/finance/screens/FinanceViews').then((m) => ({ default: m.FinanceViews })));
-const QualityViews = React.lazy(() => import('../modules/quality/screens/QualityViews').then((m) => ({ default: m.QualityViews })));
-const MepViews = React.lazy(() => import('../modules/maintenance/screens/MaintenanceViews').then((m) => ({ default: m.MaintenanceViews })));
-const HrViews = React.lazy(() => import('../modules/hr/screens/HrViews').then((m) => ({ default: m.HrViews })));
-const ScmViews = React.lazy(() => import('../modules/planning/screens/PlanningViews').then((m) => ({ default: m.ScmViews })));
-const CrmViews = React.lazy(() => import('../modules/crm/screens/CrmViews').then((m) => ({ default: m.CrmViews })));
-const AdminViews = React.lazy(() => import('../modules/identity/screens/AdminViews').then((m) => ({ default: m.AdminViews })));
-const AnalyticsViews = React.lazy(() => import('../modules/analytics/screens/AnalyticsViews').then((m) => ({ default: m.AnalyticsViews })));
+// Domain-driven Lazy Loaded Views.
+//
+// These are built from the SHARED loader registry in `moduleChunks.ts` (via
+// `getModuleComponent`) rather than their own `import()` call sites. The boot
+// gate (`useModulePreload`) awaits the SAME loader and primes the resolved
+// component into `moduleChunks`' cache, so once the gate releases the module
+// renders synchronously — no Suspense fallback, no "app shell -> module" flash.
+//
+// IMPORTANT: `getModuleComponent` MUST be called during render, not at module
+// scope. At module scope the cache is still empty, so it returns a `React.lazy`
+// wrapper that is captured in a `const` and never re-evaluated — the wrapper
+// then suspends on its own promise even after the gate primed the real
+// component, painting the `ModuleLoadingFallback` skeleton and then the module
+// (the residual APP_SHELL -> ITEM_MASTER flash). Resolving per render reads the
+// primed cache and returns the real component synchronously.
+const MODULE_VIEWS = {
+  MasterDataViews: ['itemList', 'MasterDataViews'],
+  EngineeringViews: ['bomList', 'EngineeringViews'],
+  ManufacturingViews: ['woList', 'ManufacturingViews'],
+  ProcurementViews: ['poList', 'ProcurementViews'],
+  WarehouseViews: ['stockList', 'WarehouseViews'],
+  SalesViews: ['soList', 'SalesViews'],
+  FinanceViews: ['journalEntries', 'FinanceViews'],
+  QualityViews: ['ncrList', 'QualityViews'],
+  MepViews: ['workOrderList', 'MepViews'],
+  HrViews: ['hrEmployeeList', 'HrViews'],
+  ScmViews: ['scmControlTower', 'ScmViews'],
+  CrmViews: ['crmAccounts', 'CrmViews'],
+  AdminViews: ['adminUsers', 'AdminViews'],
+  AnalyticsViews: ['analyticsDash', 'AnalyticsViews'],
+} as const;
+
+type ModuleViewName = keyof typeof MODULE_VIEWS;
+
+/** Resolves a domain module component from the primed cache at render time. */
+function useModuleView(name: ModuleViewName): React.ComponentType<any> {
+  const [view, exportName] = MODULE_VIEWS[name];
+  return getModuleComponent(view, exportName)!;
+}
 const ReactArchitectureGuide = React.lazy(() => import('../components/ReactArchitectureGuide').then((m) => ({ default: m.ReactArchitectureGuide })));
 
 export interface ViewRouterProps {
@@ -62,6 +87,24 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   const closeDrawer = propCloseDrawer ?? ui.closeDrawer;
   const openConfirm = propOpenConfirm ?? ui.openConfirm;
   const showToast = propShowToast ?? ui.showToast;
+
+  // Resolve domain modules from the primed cache on every render (see the
+  // MODULE_VIEWS note above). Calling these at module scope captured a stale
+  // `React.lazy` wrapper and caused the residual shell -> module flash.
+  const MasterDataViews = useModuleView('MasterDataViews');
+  const EngineeringViews = useModuleView('EngineeringViews');
+  const ManufacturingViews = useModuleView('ManufacturingViews');
+  const ProcurementViews = useModuleView('ProcurementViews');
+  const WarehouseViews = useModuleView('WarehouseViews');
+  const SalesViews = useModuleView('SalesViews');
+  const FinanceViews = useModuleView('FinanceViews');
+  const QualityViews = useModuleView('QualityViews');
+  const MepViews = useModuleView('MepViews');
+  const HrViews = useModuleView('HrViews');
+  const ScmViews = useModuleView('ScmViews');
+  const CrmViews = useModuleView('CrmViews');
+  const AdminViews = useModuleView('AdminViews');
+  const AnalyticsViews = useModuleView('AnalyticsViews');
 
   // Domain Group Membership Checks
   const isEngineering = [
