@@ -49,6 +49,10 @@ auth-server/.dev-secret
 middleware/.pgdata/
 middleware/.dev-secret
 
+# Local Postgres data clusters (never commit)
+.pgdata/
+**/.pgdata/
+
 .wrangler/
 .wr-empty/
 test-results/
