@@ -1,7 +1,7 @@
-import { buildApp } from '../middleware/src/app.js';
-import { identitySql } from '../middleware/src/modules/identity/identitySql.js';
-import { configure, config } from '../middleware/src/config.js';
-import { createPool, setGlobalPool } from '../middleware/src/db.js';
+import { buildApp } from '../apps/api/src/app.js';
+import { identitySql } from '../apps/api/src/modules/identity/identitySql.js';
+import { configure, config } from '../apps/api/src/config.js';
+import { createPool, setGlobalPool } from '../apps/api/src/db.js';
 
 export interface ExecutionContext {
   waitUntil(promise: Promise<any>): void;
@@ -10,10 +10,8 @@ export interface ExecutionContext {
 
 export interface Env {
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
-  HYPERDRIVE?: { connectionString: string };
   DATABASE_URL?: string;
   AUTH_DATABASE_URL?: string;
-  SUPABASE_DATABASE_URL?: string;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   AUTH_TRUSTED_ORIGINS?: string;
@@ -91,14 +89,15 @@ export default {
       return applySecurityHeaders(assetRes);
     }
 
-    // Configure middleware with runtime environment variables
+    // Configure middleware with runtime environment variables.
+    // §1G Rule #19 — provider-agnostic: a plain DATABASE_URL, no Hyperdrive shim.
     configure({
       ...env,
-      databaseUrl: env.HYPERDRIVE?.connectionString || env.AUTH_DATABASE_URL || env.DATABASE_URL || env.SUPABASE_DATABASE_URL,
+      databaseUrl: env.AUTH_DATABASE_URL || env.DATABASE_URL,
     });
 
     // Create a connection pool scoped to this request
-    const connStr = env.HYPERDRIVE?.connectionString || config.databaseUrl;
+    const connStr = config.databaseUrl;
     const pool = createPool(connStr);
     setGlobalPool(pool);
 

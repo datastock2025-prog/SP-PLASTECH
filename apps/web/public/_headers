@@ -1,0 +1,14 @@
+# §1H Layer 2 (P1) — platform-agnostic HTTP Cache-Control contract.
+# Honoured by Cloudflare Pages, Netlify, and any host that reads the `_headers`
+# convention. Vite copies this file verbatim into `dist/` at build time.
+#
+# Two asset classes, two policies (no exceptions):
+#   /assets/*  -> immutable: the filename changes whenever content changes (Layer 1).
+#   /*         -> no-store:  the HTML shell points at the current hashes, so it
+#                            must never be cached or users pin to an old build.
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*
+  Cache-Control: no-cache, no-store, must-revalidate

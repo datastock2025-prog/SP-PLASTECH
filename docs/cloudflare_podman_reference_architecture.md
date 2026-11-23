@@ -6,17 +6,17 @@ This document outlines the reference architecture for SP-PLASTECH ERP as a full-
 - **Frontend**: React 19 / Vite SPA
 - **Backend API**: Hono TypeScript Framework
 - **ORM & Schema**: Drizzle ORM
-- **Database**: PostgreSQL 16 (Local Podman) / Hyperdrive & Neon Serverless (Cloudflare Production)
+- **Database**: PostgreSQL 16 — provider-agnostic (§1G Rule #19). A single standard `DATABASE_URL` consumed by the native `pg` driver works identically for local Podman, RDS, Neon, Supabase, or self-hosted Postgres.
 - **Runtimes**:
   - **Local Development**: Podman containers (`frontend`, `backend`, `postgres`) orchestrated via `compose.yaml` over a shared internal network with zero SSH tunneling.
-  - **Production Deployment**: Cloudflare Workers (API + Assets via `@cloudflare/workers` & Hyperdrive connection pooler).
+  - **Production Deployment**: Cloudflare Workers (API + Assets via `@cloudflare/workers`) connecting to Postgres over the standard `pg` driver.
 
 ---
 
 ### 2. Core Constraints & Guarantees
 1. **REST Protocol Uniformity**: React communicates with Hono strictly via standard HTTP REST APIs (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) with typed JSON response envelopes (`{ data: T[], meta: { ... } }`).
-2. **Zero Native TCP Leaks in Worker Scope**: The Cloudflare edge runtime cannot execute Node.js-native binary or TCP libraries (e.g. `ssh2`, raw native `pg` without edge support).
-3. **Production Connection Pooling**: Production traffic routes through Cloudflare Hyperdrive or Neon serverless connection poolers to prevent connection starvation and latency overhead.
+2. **Provider-Agnostic Persistence (§1G Rule #19)**: The API consumes a single standard `DATABASE_URL` via the native `pg` driver. No vendor-specific SDK, connection shim, or Hyperdrive binding is required — the same code path serves every Postgres host.
+3. **Production Connection Pooling**: Production traffic is pooled by the standard `pg.Pool` (bounded `max`, statement timeouts) against the configured `DATABASE_URL`.
 4. **Local Network Topology**: Local Podman containers communicate directly through internal container DNS (`db:5432`, `api:4000`, `web:3000`) without external proxy hops or SSH tunnels.
 5. **SELinux Volume Compliance**: All host volume mounts in `compose.yaml` use the `:Z` shared label flag for seamless Linux/Podman security context handling.
 
@@ -28,8 +28,8 @@ This document outlines the reference architecture for SP-PLASTECH ERP as a full-
 | :--- | :--- | :--- | :--- |
 | **Client-Server Comm** | React Query v5 + `apiClient` / typed domain endpoints | Typed REST with Zod validation | ✅ Complete |
 | **Database Schema** | Drizzle ORM + Dbmate migrations in PostgreSQL 16 | Drizzle ORM + PostgreSQL | ✅ Complete |
-| **Driver Layer** | Native `pg.Pool` (`drizzle-orm/node-postgres`) in `middleware/src/db.ts` | Dual-mode edge driver: `@neondatabase/serverless` / Hyperdrive + Node fallback | 🔄 In Progress |
-| **Cloudflare Config** | `middleware/wrangler.jsonc` with static assets | `wrangler.jsonc` with `hyperdrive` binding | 🔄 In Progress |
+| **Driver Layer** | Native `pg.Pool` (`drizzle-orm/node-postgres`) in `middleware/src/database.ts` | Provider-agnostic `pg` driver over a standard `DATABASE_URL` (§1G Rule #19) | ✅ Complete |
+| **Cloudflare Config** | `middleware/wrangler.jsonc` with static assets | `wrangler.jsonc` with static assets, no vendor DB binding | ✅ Complete |
 | **Podman Compose** | `compose.yaml` with 4 services (`db`, `migrate`, `api`, `web`) | Minimized `compose.yaml` with `:Z` volume mounts | 🔄 In Progress |
 | **Internal Networking** | Container names `db:5432`, `api:4000` | Shared Podman network without SSH dependencies | 🔄 In Progress |
 
@@ -37,32 +37,25 @@ This document outlines the reference architecture for SP-PLASTECH ERP as a full-
 
 ### 4. Implementation Details
 
-#### 4.1 Database Driver Setup (`middleware/src/db.ts`)
-The database connection dynamically resolves based on the execution context:
-1. **Cloudflare Worker Mode**: Consumes `env.HYPERDRIVE.connectionString` or WebSocket proxy with `@neondatabase/serverless`.
-2. **Local Node / Podman Mode**: Connects directly to the PostgreSQL container at `postgres://erp:password@db:5432/erp`.
+#### 4.1 Database Driver Setup (`middleware/src/database.ts`)
+The database connection is provider-agnostic (§1G Rule #19): a single standard `DATABASE_URL` is consumed by the native `pg` driver. TLS is decided from the standard `sslmode` parameter in the connection string, never from a vendor hostname — so the same code serves local Podman, RDS, Neon, Supabase, or self-hosted Postgres.
 
 ```typescript
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import { Pool, neonConfig } from '@neondatabase/serverless';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import pg from 'pg';
 import * as schema from './schema/index.js';
 
-export function createDatabaseClient(env: { DATABASE_URL?: string; HYPERDRIVE?: { connectionString: string } }) {
-  const isCloudflare = typeof WebSocket !== 'undefined' && Boolean(env.HYPERDRIVE);
-
-  if (!isCloudflare) {
-    // Local Podman TCP WebSocket shim or direct connection
-    neonConfig.wsProxy = (host) => `${host}:5432/v1`;
-    neonConfig.useSecureWebSocket = false;
-    neonConfig.pipelineTLS = false;
-  }
-
-  const connectionString = env.HYPERDRIVE?.connectionString || env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error('DATABASE_URL or HYPERDRIVE connection string is required');
-  }
-
-  const pool = new Pool({ connectionString });
+export function createDatabaseClient(connectionString: string) {
+  // §1G Rule #19 — decide TLS from the standard `sslmode` parameter, not a vendor host.
+  const isCloud = /[?&]sslmode=(require|verify-ca|verify-full)/.test(connectionString);
+  const pool = new pg.Pool({
+    connectionString,
+    max: 20,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 30_000,
+    statement_timeout: 30_000,
+    ssl: isCloud ? { rejectUnauthorized: false } : undefined,
+  });
   return drizzle(pool, { schema });
 }
 ```
@@ -115,7 +108,8 @@ volumes:
     name: sp-plastech-dev_pgdata
 ```
 
-#### 4.3 Cloudflare Hyperdrive Configuration (`middleware/wrangler.jsonc`)
+#### 4.3 Cloudflare Worker Configuration (`middleware/wrangler.jsonc`)
+No vendor database binding is declared — the Worker reads the standard `DATABASE_URL` secret and connects with the native `pg` driver (§1G Rule #19).
 ```jsonc
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -123,12 +117,6 @@ volumes:
   "main": "src/index.ts",
   "compatibility_date": "2026-10-14",
   "compatibility_flags": ["nodejs_compat"],
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "sp_plastech_hyperdrive_prod"
-    }
-  ],
   "assets": {
     "directory": "../frontend/dist",
     "binding": "ASSETS",

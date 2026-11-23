@@ -35,8 +35,8 @@ const ALLOW_CONTENT_SCAN = [
   /^docs\//,
   /^README\.md$/i,
   /\.example$/,
-  /^middleware\/drizzle\.config\.ts$/,
-  /^middleware\/src\/config\.ts$/,
+  /^apps\/api\/drizzle\.config\.ts$/,
+  /^apps\/api\/src\/config\.ts$/,
 ];
 
 // Hosts that are safe (local dev / container network) — a password to these

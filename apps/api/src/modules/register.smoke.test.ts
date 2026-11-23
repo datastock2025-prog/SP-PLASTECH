@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { buildEngineeringHonoApp } from './engineering/engineering.hono.js';
+import { buildFinanceHonoApp } from './finance/finance.hono.js';
+import { buildHrHonoApp } from './hr/hr.hono.js';
+import { buildMaintenanceHonoApp } from './maintenance/maintenance.hono.js';
+import { buildPlanningHonoApp } from './planning/planning.hono.js';
+import { buildProcurementHonoApp } from './procurement/procurement.hono.js';
+import { buildManufacturingHonoApp } from './manufacturing/manufacturing.hono.js';
+import { buildSalesHonoApp } from './sales/sales.hono.js';
+import { buildWarehouseHonoApp } from './warehouse/warehouse.hono.js';
+import { buildWorkspaceHonoApp } from './workspace/workspace.hono.js';
+import { buildMasterdataHonoApp } from './masterdata/masterdata.hono.js';
+import { buildPlatformHonoApp } from './platform/platform.hono.js';
+import { buildAnalyticsHonoApp } from './analytics/analytics.hono.js';
+import { buildApprovalsHonoApp } from './approvals/approvals.hono.js';
+import { buildIntegrationsHonoApp } from './integrations/integrations.hono.js';
+import { buildOrgHonoApp } from './org/org.hono.js';
+import { buildExportHonoApp } from './export/export.hono.js';
+import { buildFilesHonoApp } from './files/files.hono.js';
+import { buildDocumentHubHonoApp } from './document-hub/documentHub.hono.js';
+import { buildIdentityHonoApp } from './identity/identity.hono.js';
+import { buildBffHonoApp } from './bff/bff.hono.js';
+import { buildProductionSchedulingHonoApp } from './production-scheduling/productionScheduling.hono.js';
+
+// Boot smoke test: every migrated module registers against real Drizzle tables (resolveTable throws otherwise).
+const fakeAuth = { api: {} };
+
+// §1G Rule #16.1: Warehouse + Sales + Procurement are now native chained Hono sub-apps.
+// Building them runs `resolveTable` for every resource route, so a missing Drizzle table throws here.
+const warehouseApp = buildWarehouseHonoApp(fakeAuth as any);
+assert.ok(warehouseApp, 'warehouse sub-app builds (all tables resolve)');
+const salesApp = buildSalesHonoApp(fakeAuth as any);
+assert.ok(salesApp, 'sales sub-app builds (all tables resolve)');
+const procurementApp = buildProcurementHonoApp(fakeAuth as any);
+assert.ok(procurementApp, 'procurement sub-app builds (all tables resolve)');
+const manufacturingApp = buildManufacturingHonoApp(fakeAuth as any);
+assert.ok(manufacturingApp, 'manufacturing sub-app builds (all tables resolve)');
+const financeApp = buildFinanceHonoApp(fakeAuth as any);
+assert.ok(financeApp, 'finance sub-app builds (all tables resolve)');
+const hrApp = buildHrHonoApp(fakeAuth as any);
+assert.ok(hrApp, 'hr sub-app builds (all tables resolve)');
+const engineeringApp = buildEngineeringHonoApp(fakeAuth as any);
+assert.ok(engineeringApp, 'engineering sub-app builds (all tables resolve)');
+const maintenanceApp = buildMaintenanceHonoApp(fakeAuth as any);
+assert.ok(maintenanceApp, 'maintenance sub-app builds (all tables resolve)');
+const planningApp = buildPlanningHonoApp(fakeAuth as any);
+assert.ok(planningApp, 'planning sub-app builds (all tables resolve)');
+const analyticsApp = buildAnalyticsHonoApp(fakeAuth as any);
+assert.ok(analyticsApp, 'analytics sub-app builds (all tables resolve)');
+const workspaceApp = buildWorkspaceHonoApp(fakeAuth as any);
+assert.ok(workspaceApp, 'workspace sub-app builds (all tables resolve)');
+const masterdataApp = buildMasterdataHonoApp(fakeAuth as any);
+assert.ok(masterdataApp, 'masterdata sub-app builds (all tables resolve)');
+const approvalsApp = buildApprovalsHonoApp(fakeAuth as any);
+assert.ok(approvalsApp, 'approvals sub-app builds (all tables resolve)');
+const integrationsApp = buildIntegrationsHonoApp(fakeAuth as any);
+assert.ok(integrationsApp, 'integrations sub-app builds (all tables resolve)');
+const orgApp = buildOrgHonoApp(fakeAuth as any);
+assert.ok(orgApp, 'org sub-app builds (all tables resolve)');
+const platformApp = buildPlatformHonoApp(fakeAuth as any);
+assert.ok(platformApp, 'platform sub-app builds (all tables resolve)');
+const exportApp = buildExportHonoApp(fakeAuth as any);
+assert.ok(exportApp, 'export sub-app builds (all tables resolve)');
+const filesApp = buildFilesHonoApp(fakeAuth as any);
+assert.ok(filesApp, 'files sub-app builds (all tables resolve)');
+const documentHubApp = buildDocumentHubHonoApp(fakeAuth as any);
+assert.ok(documentHubApp, 'document-hub sub-app builds (all tables resolve)');
+const identityApp = buildIdentityHonoApp(fakeAuth as any);
+assert.ok(identityApp, 'identity sub-app builds (all tables resolve)');
+const bffApp = buildBffHonoApp(fakeAuth as any);
+assert.ok(bffApp, 'bff sub-app builds (all tables resolve)');
+const productionSchedulingApp = buildProductionSchedulingHonoApp(fakeAuth as any);
+assert.ok(productionSchedulingApp, 'production-scheduling sub-app builds (all tables resolve)');
+
+console.log('all migrated modules register as native chained Hono sub-apps: warehouse/sales/procurement/manufacturing/finance/hr/engineering/maintenance/planning/analytics/workspace/masterdata/approvals/integrations/org/platform/export/files/document-hub/identity/bff sub-apps build, all tables resolve');

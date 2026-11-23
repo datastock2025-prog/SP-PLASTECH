@@ -1,0 +1,8 @@
+# §1G Rule #6 — Feature-Driven Monorepo workspace definition (pnpm).
+# Three isolated workspace packages with strict boundaries:
+#   apps/web        — React + Vite + TanStack Router
+#   apps/api        — Hono + PostgreSQL
+#   packages/shared — @erp/shared (RBAC registry, shared Zod schemas, DTOs)
+packages:
+  - 'apps/*'
+  - 'packages/*'

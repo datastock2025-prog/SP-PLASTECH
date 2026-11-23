@@ -29,6 +29,8 @@ service-account*.json
 # Scratch, Dumps & Temp Files
 scratch/
 *.log
+depcruise-out.json
+tsc-out.txt
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

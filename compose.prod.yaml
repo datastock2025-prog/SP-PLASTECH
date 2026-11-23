@@ -36,7 +36,7 @@ services:
   api:
     image: sp-plastech-api:prod
     build:
-      context: ./middleware
+      context: ./apps/api
       dockerfile: Dockerfile
       target: prod
     restart: unless-stopped
@@ -47,6 +47,10 @@ services:
       PORT: "4000"
       BETTER_AUTH_SECRET: ${PROD_AUTH_SECRET}
       AUTH_TRUSTED_ORIGINS: ${PROD_TRUSTED_ORIGINS}
+      # §1M Phase 4 (Scale) — request/response only. Background jobs run in the
+      # separate `worker` service below so a job backlog can never starve
+      # request latency.
+      RUN_WORKERS_IN_API: "false"
     ports:
       - "4000:4000"
     healthcheck:
@@ -54,6 +58,29 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # §1M Phase 4 (Scale) — dedicated background worker. Runs pg-boss jobs, the
+  # transactional-outbox poller, and the Postgres change listener. No published
+  # port: it never serves request/response traffic. Horizontally scalable — run
+  # N replicas; pg-boss and the outbox poller both use FOR UPDATE SKIP LOCKED,
+  # so replicas never double-process.
+  worker:
+    image: sp-plastech-worker:prod
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+      target: prod
+    command: npm run worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${PROD_DB_USER:-erp}:${PROD_DB_PASSWORD}@db:5432/${PROD_DB_NAME:-erp}
+      AUTH_DATABASE_URL: postgres://${PROD_DB_USER:-erp}:${PROD_DB_PASSWORD}@db:5432/${PROD_DB_NAME:-erp}
+      BETTER_AUTH_SECRET: ${PROD_AUTH_SECRET}
+      RUN_WORKERS_IN_API: "true"
+      DISABLE_PG_BOSS: "false"
     depends_on:
       migrate: { condition: service_completed_successfully }
 

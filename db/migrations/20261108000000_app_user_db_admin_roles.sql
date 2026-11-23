@@ -39,7 +39,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
 
 -- 5. app_user: explicitly NO DDL / destructive rights.
-REVOKE CREATE, TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM app_user;
+--    NOTE: CREATE is a SCHEMA-level privilege, not a table privilege — it is
+--    already revoked on the schema at step 3. Including it here raises
+--    "invalid privilege type CREATE for relation" on a fresh database.
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM app_user;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 
 -- 6. Future tables/sequences created by db_admin inherit the same grants.
@@ -50,6 +53,21 @@ ALTER DEFAULT PRIVILEGES FOR ROLE db_admin IN SCHEMA public
 
 -- 7. app_user must not be able to create databases or roles.
 ALTER ROLE app_user NOCREATEDB NOCREATEROLE NOSUPERUSER;
+
+-- 8. erp_app (the RLS-enforcing runtime role) MUST be NOSUPERUSER + NOBYPASSRLS.
+--    RLS is only enforced for roles that are NOT superusers and do NOT have
+--    BYPASSRLS. If erp_app is ever created as a superuser (a DBA running the
+--    migration as superuser, or a managed-Postgres default), EVERY RLS policy
+--    becomes a no-op and tenant isolation silently disappears — no error, no
+--    log, no failing test. Assert it explicitly and idempotently.
+--    (Enterprise Audit Must-fix #4.)
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_app') THEN
+    ALTER ROLE erp_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END
+$$;
 
 -- migrate:down
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_user;

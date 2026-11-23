@@ -59,8 +59,8 @@ function scanFile(filePath) {
 }
 
 console.log('Scanning codebase for banned error-handling patterns (Part A3 Specification)...');
-scanDir(path.join(ROOT, 'middleware', 'src'));
-scanDir(path.join(ROOT, 'frontend', 'src'));
+scanDir(path.join(ROOT, 'apps', 'api', 'src'));
+scanDir(path.join(ROOT, 'apps', 'web', 'src'));
 
 if (totalViolations > 0) {
   console.log(`\nScan finished: ${totalViolations} occurrences flagged.`);

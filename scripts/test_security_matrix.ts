@@ -1,5 +1,5 @@
-import { buildApp } from '../middleware/src/app.js';
-import { config } from '../middleware/src/config.js';
+import { buildApp } from '../apps/api/src/app.js';
+import { config } from '../apps/api/src/config.js';
 
 async function runSecurityMatrixTests() {
   console.log('================================================================');

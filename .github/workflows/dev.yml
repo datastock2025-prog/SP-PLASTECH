@@ -1,0 +1,230 @@
+name: SP-PLASTECH ERP — Dev CI
+
+# ============================================================================
+# DEV WORKFLOW
+# ----------------------------------------------------------------------------
+# Fast feedback for day-to-day development. Runs on every push and pull
+# request to ANY branch EXCEPT main (main is owned by the prod workflow).
+# This workflow NEVER deploys — it only validates the code.
+# ============================================================================
+
+on:
+  push:
+    branches-ignore: [ main ]
+  pull_request:
+    branches-ignore: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: dev-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_CACHE_DIR: .turbo/cache
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  # ==========================================
+  # 0. Shared dependency install
+  # ==========================================
+  install:
+    name: Install Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret Guard (block committed .env / credentials)
+        run: node scripts/check-no-secrets.cjs --all
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install Workspace Dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Cache node_modules
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: dev-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+  # ==========================================
+  # 1. Typecheck & static analysis
+  # ==========================================
+  code-quality:
+    name: Typecheck & Static Analysis
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: dev-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: dev-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            dev-turbo-${{ runner.os }}-
+
+      - name: Frontend + Middleware Typecheck (turbo)
+        run: pnpm exec turbo run lint typecheck
+
+      - name: Architecture Boundary Check
+        run: pnpm run check:boundaries
+
+      - name: Circular Dependency Check
+        run: pnpm run check:circular
+
+      - name: Verify Named Column Projections (Zero SELECT *)
+        run: node scripts/check-no-select-star.cjs
+
+      - name: Banned Code Patterns Check
+        run: node scripts/check-banned-patterns.cjs
+
+      - name: Client Storage Isolation Check
+        run: pnpm run check:storage
+
+      - name: Broken Relative Import Check
+        run: pnpm run check:imports
+
+      - name: Raw SQL Ratchet Check
+        run: pnpm run check:sql
+
+      - name: DB Query Timeout Check
+        run: pnpm run check:db-timeout
+
+      - name: No Diagnostic Specs Check
+        run: pnpm run check:no-diag-specs
+
+  # ==========================================
+  # 2. Unit & characterization tests
+  # ==========================================
+  unit-tests:
+    name: Unit & Characterization Tests
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: dev-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: dev-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            dev-turbo-${{ runner.os }}-
+
+      - name: Run Vitest Unit & Characterization Suite (turbo)
+        run: pnpm exec turbo run test:unit
+
+  # ==========================================
+  # 3. Dev build sanity (Vite build must succeed)
+  # ==========================================
+  dev-build:
+    name: Dev Build Sanity (Vite)
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: dev-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: dev-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            dev-turbo-${{ runner.os }}-
+
+      - name: Build Frontend (turbo)
+        run: pnpm exec turbo run build --filter=sp-plastech-frontend
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: Verify dist output exists
+        run: |
+          test -d apps/web/dist
+          test -f apps/web/dist/index.html
+          echo "✓ Dev build produced apps/web/dist/index.html"

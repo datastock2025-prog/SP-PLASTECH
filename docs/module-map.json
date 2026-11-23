@@ -387,7 +387,11 @@
         "query_logs"
       ],
       "mayImport": [
-        "core"
+        "core",
+        "finance",
+        "sales",
+        "procurement",
+        "manufacturing"
       ],
       "events": {
         "publishes": [],

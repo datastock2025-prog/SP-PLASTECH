@@ -36,10 +36,13 @@ module.exports = {
       name: 'module-internals-are-private',
       severity: 'error',
       comment: 'Another module may only be imported through its index.ts',
+      // `from` captures the importing module name in $1; `to.pathNot` exempts the SAME module's
+      // own internals (intra-module imports are always allowed). dependency-cruiser only supports
+      // $1 back-references (not $2), so the capture must live in `from`.
       from: { path: '^(?:apps/(?:web|api)|frontend)/src/modules/([^/]+)/' },
       to: {
         path: '^(?:apps/(?:web|api)|frontend)/src/modules/([^/]+)/(?!index\\.ts)',
-        pathNot: '^(?:apps/(?:web|api)|frontend)/src/modules/$2/',
+        pathNot: '^(?:apps/(?:web|api)|frontend)/src/modules/$1/',
       },
     },
     {

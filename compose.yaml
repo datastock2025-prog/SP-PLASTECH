@@ -44,7 +44,7 @@ services:
 
   api:
     image: sp-plastech-dev-api:latest
-    build: { context: ./middleware, dockerfile: Dockerfile, target: dev }
+    build: { context: ./apps/api, dockerfile: Dockerfile, target: dev }
     command: npm run dev
     # Static IP so the web container can reach the API even when Podman's
     # aardvark-dns fails to resolve the `api` service name (a known flaky
@@ -65,11 +65,23 @@ services:
       # small Podman VM, time out and starve the request pool — which made /me take
       # 20s+ and the login boot gate appear to hang. Enable only when testing jobs.
       DISABLE_PG_BOSS: "true"
+      # §1M Phase 4 (Scale) — Worker/API split. The API container is
+      # request/response only; pg-boss + the transactional-outbox poller +
+      # change listener run in the separate `worker` service below. This keeps a
+      # job backlog from ever competing with request latency.
+      RUN_WORKERS_IN_API: "false"
       # Single source of truth: the repo .env value. The fallback MUST match .env so a
       # fresh `compose up` and the host dev server never diverge (a divergent secret
       # breaks JWT/JWKS decryption and surfaces as a 500 on /me).
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sp_plastech_dev_secret_key_reboot_2026_safe_local}
-      AUTH_TRUSTED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      # Dev origins (3000) + the isolated E2E preview origins (3100). The E2E
+      # harness runs `vite preview` on 3100 and reuses THIS container
+      # (reuseExistingServer: true), so the preview origin must be trusted here or
+      # every state-changing request (e.g. the forced password change in
+      # global-setup) is rejected with 403 FORBIDDEN_ORIGIN. Production uses a
+      # separate PROD_TRUSTED_ORIGINS variable (compose.prod.yaml), so this does
+      # NOT widen the production allow-list.
+      AUTH_TRUSTED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100"
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@spplastech.com}
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-Plas!Tech#Boot91}
@@ -82,18 +94,49 @@ services:
     # the "Failed to resolve dependency" Vite errors). By mounting source only,
     # the image's freshly-installed node_modules is always authoritative.
     volumes:
-      - "./middleware/src:/app/src:Z"
-      - "./middleware/scripts:/app/scripts:Z"
-      - "./middleware/sql:/app/sql:Z"
-      - "./middleware/package.json:/app/package.json:Z"
-      - "./middleware/tsconfig.json:/app/tsconfig.json:Z"
-      - "./middleware/drizzle.config.ts:/app/drizzle.config.ts:Z"
+      - "./apps/api/src:/app/src:Z"
+      - "./apps/api/scripts:/app/scripts:Z"
+      - "./apps/api/sql:/app/sql:Z"
+      - "./apps/api/package.json:/app/package.json:Z"
+      - "./apps/api/tsconfig.json:/app/tsconfig.json:Z"
+      - "./apps/api/drizzle.config.ts:/app/drizzle.config.ts:Z"
     healthcheck:
       test: [ "CMD-SHELL", "wget -qO- http://localhost:4000/health || exit 1" ]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 5s
+    depends_on: { db-init: { condition: service_completed_successfully } }
+
+  # §1M Phase 4 (Scale) — dedicated background worker. Runs pg-boss jobs, the
+  # transactional-outbox poller, and the Postgres change listener. No HTTP port:
+  # it is not reachable from the browser and never serves request/response
+  # traffic, so a job backlog cannot starve API latency. Horizontally scalable —
+  # run N replicas; pg-boss and the outbox poller both use FOR UPDATE SKIP
+  # LOCKED, so replicas never double-process.
+  worker:
+    image: sp-plastech-dev-api:latest
+    build: { context: ./apps/api, dockerfile: Dockerfile, target: dev }
+    command: npm run worker
+    environment:
+      DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:-app_local_only}@db:5432/erp
+      AUTH_DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:-app_local_only}@db:5432/erp
+      # The worker OWNS the background subsystems; the API container sets
+      # RUN_WORKERS_IN_API=false so the two never both poll the same queue.
+      RUN_WORKERS_IN_API: "true"
+      # pg-boss is the worker's primary job; unlike the API container it must
+      # NOT be disabled here.
+      DISABLE_PG_BOSS: "false"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-sp_plastech_dev_secret_key_reboot_2026_safe_local}
+    # Same enterprise dev volume strategy as `api`: mount source + config only,
+    # never the whole /app, so the image's node_modules stays authoritative.
+    volumes:
+      - "./apps/api/src:/app/src:Z"
+      - "./apps/api/scripts:/app/scripts:Z"
+      - "./apps/api/sql:/app/sql:Z"
+      - "./apps/api/package.json:/app/package.json:Z"
+      - "./apps/api/tsconfig.json:/app/tsconfig.json:Z"
+      - "./apps/api/drizzle.config.ts:/app/drizzle.config.ts:Z"
     depends_on: { db-init: { condition: service_completed_successfully } }
 
   web:
@@ -114,15 +157,15 @@ services:
     # authoritative and removes the two anonymous node_modules volumes that used
     # to go stale and break Vite dependency resolution.
     volumes:
-      - "./frontend/src:/workspace/frontend/src:Z"
-      - "./frontend/components:/workspace/frontend/components:Z"
-      - "./frontend/lib:/workspace/frontend/lib:Z"
-      - "./frontend/packages:/workspace/frontend/packages:Z"
-      - "./frontend/tests:/workspace/frontend/tests:Z"
-      - "./frontend/index.html:/workspace/frontend/index.html:Z"
-      - "./frontend/vite.config.ts:/workspace/frontend/vite.config.ts:Z"
-      - "./frontend/tsconfig.json:/workspace/frontend/tsconfig.json:Z"
-      - "./frontend/package.json:/workspace/frontend/package.json:Z"
+      - "./apps/web/src:/workspace/apps/web/src:Z"
+      - "./apps/web/components:/workspace/apps/web/components:Z"
+      - "./apps/web/lib:/workspace/apps/web/lib:Z"
+      - "./apps/web/packages:/workspace/apps/web/packages:Z"
+      - "./apps/web/tests:/workspace/apps/web/tests:Z"
+      - "./apps/web/index.html:/workspace/apps/web/index.html:Z"
+      - "./apps/web/vite.config.ts:/workspace/apps/web/vite.config.ts:Z"
+      - "./apps/web/tsconfig.json:/workspace/apps/web/tsconfig.json:Z"
+      - "./apps/web/package.json:/workspace/apps/web/package.json:Z"
       - "./package.json:/workspace/package.json:Z"
       - "./.env:/workspace/.env:Z"
     depends_on: { api: { condition: service_healthy } }

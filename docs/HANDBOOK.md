@@ -103,7 +103,7 @@ graph LR
     CI -->|2. wrangler deploy| Worker
 ```
 
-- **Runtime Configuration**: Defined in root `wrangler.jsonc` with `"assets": { "directory": "frontend/dist" }`, `"placement": { "mode": "smart" }`, and `"hyperdrive"`.
+- **Runtime Configuration**: Defined in root `wrangler.jsonc` with `"assets": { "directory": "frontend/dist" }` and `"placement": { "mode": "smart" }`. No vendor database binding — the Worker reads the standard `DATABASE_URL` (§1G Rule #19).
 - **Decoupled Environments**:
   - Local developers run strictly offline from Supabase, connecting only to the local Podman Postgres container (`sp-plastech-db`).
   - Cloudflare is never connected to local developer machines; all edge deployments and Supabase database migrations execute strictly through GitHub Actions CI/CD upon merges to `main`.
@@ -570,43 +570,43 @@ All `/api/*` endpoints run through Hono ETag middleware (`middleware/src/app.ts`
 ---
 
 <!-- merged from docs/hyperdrive-caching.md -->
-## Hyperdrive Caching
+## Database Connection & Caching Policy
 
-### SP-PLASTECH ERP — Hyperdrive Configuration & Caching Policy
+### SP-PLASTECH ERP — Provider-Agnostic Connection & Caching Policy
 
-**Status**: Authoritative Enterprise Specification  
-**Reference**: Protocol P4 Step 9 & Protocol P5  
-**Scope**: Cloudflare Hyperdrive Integration
+**Status**: Authoritative Enterprise Specification
+**Reference**: Protocol P4 Step 9 & Protocol P5, §1G Rule #19
+**Scope**: Provider-agnostic PostgreSQL connectivity
 
 ---
 
 #### 1. Executive Summary
 
-SP-PLASTECH ERP uses Cloudflare Hyperdrive to accelerate PostgreSQL database connections from Cloudflare Workers to the hosted database.
+SP-PLASTECH ERP connects to PostgreSQL through a single standard `DATABASE_URL` consumed by the native `pg` driver (§1G Rule #19). No vendor SDK, connection shim, or Hyperdrive binding is used — the same code path serves local Podman, RDS, Neon, Supabase, or self-hosted Postgres.
 
-**Policy**: **Query caching inside Hyperdrive is explicitly DISABLED.**
+**Policy**: **No database-level query caching. All caching is explicit and application-level.**
 
 ---
 
-#### 2. Rationale: Why Edge Database Caching is Disabled for ERP
+#### 2. Rationale: Why Database-Level Caching is Disabled for ERP
 
 ##### 2.1 Ledger Consistency & Real-Time Balance Guarantees
 In a manufacturing ERP system, operations depend on authoritative database state:
-- **Inventory & Stock Balances**: A machine operator recording a scrap or production run immediately impacts available inventory (`stock`). If subsequent queries read cached data from an edge node, concurrent work orders may over-allocate inventory or trigger duplicate reorder purchase orders.
+- **Inventory & Stock Balances**: A machine operator recording a scrap or production run immediately impacts available inventory (`stock`). If subsequent queries read cached data, concurrent work orders may over-allocate inventory or trigger duplicate reorder purchase orders.
 - **Optimistic Concurrency Control (OCC)**: Edit operations rely on `WHERE version = $n`. Cached reads returning stale version numbers cause unexpected `409 CONCURRENCY_CONFLICT` errors for users.
-- **Plant & Shift Context**: User assignments and active shifts change dynamically. Edge-cached queries can leak or misroute plant-scoped data.
+- **Plant & Shift Context**: User assignments and active shifts change dynamically. Cached queries can leak or misroute plant-scoped data.
 
 ##### 2.2 Split-Brain & Propagation Delays Across Distributed Edge POPS
 Cloudflare Workers execute across 330+ edge locations worldwide. Database-level query caching across disparate Point-of-Presence (PoP) locations creates eventual consistency issues where User A at PoP 1 writes an update, but User B at PoP 2 receives stale cached data for minutes.
 
 ---
 
-#### 3. Active Hyperdrive Role
+#### 3. Active Connection Role
 
-While query caching is disabled, Hyperdrive provides critical performance enhancements:
-1. **TCP Connection Pooling**: Eliminates PostgreSQL connection handshake latency (TLS + TCP 3-way handshake) on every edge request.
-2. **Global Anycast Routing**: Routes traffic over Cloudflare's private backbone to the database host with reduced round-trip time.
-3. **Session Parameter Scoping**: Automatically resets and isolates session state per pooled connection.
+The standard `pg.Pool` provides the required performance and safety guarantees:
+1. **TCP Connection Pooling**: Eliminates PostgreSQL connection handshake latency (TLS + TCP 3-way handshake) on every request via a bounded pool (`max: 20`).
+2. **Statement Timeouts**: A server-side `statement_timeout` of 30s prevents runaway queries from exhausting the pool (§1I Rule #25).
+3. **Session Parameter Scoping**: Session state is isolated per pooled connection.
 
 ---
 
@@ -647,11 +647,11 @@ In accordance with modern Cloudflare architecture, SP-PLASTECH ERP has unified C
   └── API & Probes (run_worker_first: ["/api/*", "/health", "/ready"])
         └── worker/index.ts (Hono v4 + Better Auth + Drizzle ORM)
               │
-              ├── [ Cloudflare Hyperdrive ]
-              │     └── Connection pooling & query acceleration
+              ├── [ pg.Pool (standard DATABASE_URL) ]
+              │     └── Connection pooling & statement timeouts
               │
               ▼
-        [ Hosted Supabase PostgreSQL (IPv4 Pooler :6543) ]
+        [ PostgreSQL (any provider: Podman / RDS / Neon / Supabase / self-hosted) ]
 ```
 
 ##### Key Isolation Principle
@@ -660,42 +660,32 @@ In accordance with modern Cloudflare architecture, SP-PLASTECH ERP has unified C
 
 ---
 
-#### 2. Cloudflare Hyperdrive Setup & Configuration
+#### 2. Provider-Agnostic Database Connection (§1G Rule #19)
 
-Cloudflare Hyperdrive accelerates database queries from Workers by pooling connections globally and caching read queries close to edge users.
+The API connects to Postgres through a single standard `DATABASE_URL` consumed by the native `pg` driver. There is no vendor SDK, connection shim, or Hyperdrive binding — the same code path serves local Podman, RDS, Neon, Supabase, or self-hosted Postgres. TLS is decided from the standard `sslmode` parameter in the connection string, never from a vendor hostname.
 
-##### 2.1 Creating the Hyperdrive Binding
+##### 2.1 Configuring the Connection
 
-Run via Wrangler CLI (or GitHub Actions secret pipeline):
+Set the standard `DATABASE_URL` secret (GitHub Secrets & `wrangler secret`). For a managed host that requires TLS, include `?sslmode=require` in the URL:
 ```bash
-npx wrangler hyperdrive create sp-plastech-hyperdrive \
-  --connection-string="postgresql://postgres.gqrelwvmeoqvfnanoutz:[SUPABASE_DB_PASSWORD]@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres?sslmode=require"
+# Example: any managed Postgres with TLS
+DATABASE_URL="postgresql://user:password@host:5432/dbname?sslmode=require"
 ```
 
-The CLI outputs an ID (e.g. `d71...89a`). Update `wrangler.jsonc` (or inject via CI):
-```jsonc
-{
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "<YOUR_HYPERDRIVE_ID>"
-    }
-  ]
-}
-```
+No `wrangler.jsonc` database binding is required.
 
 ##### 2.2 Worker Connection Scoping Pattern
 Inside `worker/index.ts`:
 ```ts
-// Prefer Hyperdrive pooled connection string over raw connection strings
-const connStr = env.HYPERDRIVE?.connectionString || env.DATABASE_URL;
+// §1G Rule #19 — a plain DATABASE_URL, no Hyperdrive shim.
+const connStr = config.databaseUrl;
 const pool = createPool(connStr);
 setGlobalPool(pool);
 
 try {
   return await app.fetch(request, env, ctx);
 } finally {
-  // Gracefully return socket to Hyperdrive pool without blocking response delivery
+  // Gracefully return the socket to the pool without blocking response delivery
   ctx.waitUntil(pool.end().catch(() => {}));
 }
 ```
@@ -708,7 +698,7 @@ try {
 | Secret Name | Purpose | Target Storage |
 | :--- | :--- | :--- |
 | `BETTER_AUTH_SECRET` | Signs auth cookies, session tokens & state | GitHub Secrets & `wrangler secret` |
-| `SUPABASE_DATABASE_URL` | Hosted PostgreSQL pooler connection URL | GitHub Secrets & Hyperdrive origin |
+| `DATABASE_URL` | Standard PostgreSQL connection URL (any provider) | GitHub Secrets & `wrangler secret` |
 | `SETUP_TOKEN` | Authorizes `/api/setup` database bootstrap | GitHub Secrets & `wrangler secret` |
 | `CLOUDFLARE_API_TOKEN` | Authorizes CI deployment to Cloudflare | GitHub Actions Secret |
 | `CLOUDFLARE_ACCOUNT_ID` | Targets Cloudflare Enterprise/Team account | GitHub Actions Secret |

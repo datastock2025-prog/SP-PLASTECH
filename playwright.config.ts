@@ -49,14 +49,14 @@ export default defineConfig({
       // restart so the gate tests the current source. Data stays dynamic
       // because preview proxies `/api` to the live middleware.
       command: 'npm run build && npm run preview',
-      cwd: './frontend',
+      cwd: './apps/web',
       url: 'http://127.0.0.1:3100',
       reuseExistingServer: false,
       timeout: 180 * 1000,
     },
     {
       command: 'npm run start',
-      cwd: './middleware',
+      cwd: './apps/api',
       port: 4000,
       reuseExistingServer: true,
       timeout: 180 * 1000,
@@ -71,13 +71,23 @@ export default defineConfig({
         AUTH_TRUSTED_ORIGINS:
           process.env.AUTH_TRUSTED_ORIGINS ??
           'http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100',
-        // E2E must be self-contained: the root .env points DATABASE_URL at the
-        // Podman-only host `db`, which is unresolvable from the host machine.
-        // Blanking these forces the middleware onto its embedded Postgres so the
-        // gate never depends on a running container.
-        DATABASE_URL: '',
-        AUTH_DATABASE_URL: '',
-        SUPABASE_DATABASE_URL: '',
+        // E2E runs against the SAME migrated Podman Postgres the dev stack uses,
+        // reached over the host loopback (localhost:5432). The root .env points
+        // DATABASE_URL at the Podman-only host `db`, which is unresolvable from
+        // the host machine, so we override it here with the host-reachable URL.
+        //
+        // We deliberately do NOT blank these to fall back to embedded Postgres:
+        // the embedded DB starts EMPTY (no migrations), so every screen's data
+        // query 500s and retries, which inflates the measured transition time
+        // with backend failures instead of measuring routing performance. The
+        // Podman DB is fully migrated (39 migrations) and seeded, so the gate
+        // measures the real click -> painted transition.
+        DATABASE_URL:
+          process.env.E2E_DATABASE_URL ??
+          'postgresql://app_user:app_local_only@localhost:5432/sp_plastech',
+        AUTH_DATABASE_URL:
+          process.env.E2E_DATABASE_URL ??
+          'postgresql://app_user:app_local_only@localhost:5432/sp_plastech',
       },
     },
   ],

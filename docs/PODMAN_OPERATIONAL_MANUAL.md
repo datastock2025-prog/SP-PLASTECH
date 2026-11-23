@@ -1,9 +1,15 @@
 # SP-PLASTECH ERP — Podman Operational Manual & CLI Executables
 
 **Architecture**: Multi-Stage Linux Containers (Podman 6.x / Docker)
-**Monorepo**: React 19 Frontend (Vite 6) + Hono REST API + PostgreSQL 16 (Drizzle ORM)
-**Dockerfiles**: [`middleware/Dockerfile`](file:///c:/Users/charu/Reboot-v1/middleware/Dockerfile) (API) + [`containers/frontend.Dockerfile`](file:///c:/Users/charu/Reboot-v1/containers/frontend.Dockerfile) (Web)
+**Monorepo**: pnpm workspaces — `apps/web` (React 19 + Vite 6) + `apps/api` (Hono REST API) + `packages/shared` (`@erp/shared`) + PostgreSQL 16 (Drizzle ORM)
+**Dockerfiles**: [`apps/api/Dockerfile`](file:///c:/Users/charu/Reboot-v1/apps/api/Dockerfile) (API) + [`containers/frontend.Dockerfile`](file:///c:/Users/charu/Reboot-v1/containers/frontend.Dockerfile) (Web)
 **Compose**: [`compose.yaml`](file:///c:/Users/charu/Reboot-v1/compose.yaml) (dev) + [`compose.prod.yaml`](file:///c:/Users/charu/Reboot-v1/compose.prod.yaml) (prod)
+
+> **Monorepo layout (row 10 extraction).** The former `frontend/` and `middleware/`
+> directories are now `apps/web/` and `apps/api/`; the shared RBAC registry lives in
+> `packages/shared/` (`@erp/shared`). Package management is **pnpm** (`pnpm-workspace.yaml`,
+> `pnpm-lock.yaml`); the legacy `package-lock.json` files were retired. TypeScript
+> compiler options are centralised in `tsconfig.base.json`.
 
 ---
 
@@ -47,10 +53,10 @@ Host source + config ──► Bind Mounted (source-only) ──► Container No
 Image node_modules ────► AUTHORITATIVE (never shadowed) ──► Sub-second HMR
 
 PRODUCTION RELEASE (target: prod)
-Source Tree ──► Builder Stage (npm run build) ──► Compiled Assets (frontend/dist)
+Source Tree ──► Builder Stage (pnpm run build) ──► Compiled Assets (apps/web/dist)
                                                           │
                                                           ▼
-Nginx Alpine Runner (port 3000) ◄── Copy frontend/dist ONLY (Zero Node.js)
+Nginx Alpine Runner (port 3000) ◄── Copy apps/web/dist ONLY (Zero Node.js)
 ```
 
 ### Track A: High-Speed Local Development Boot Sequence
@@ -62,7 +68,7 @@ Nginx Alpine Runner (port 3000) ◄── Copy frontend/dist ONLY (Zero Node.js)
 3. **SELinux Security Context (`:Z`)**:
    The `:Z` flag configures SELinux to apply a private container label to the mounted paths, preventing permission-denied errors (`EACCES`) on Fedora, RHEL, and WSL2 Linux kernels.
 4. **Source-Only Bind Mounts (no anonymous volumes)**:
-   Only source + config files are bind-mounted (e.g. `./middleware/src:/app/src:Z`). The image's freshly-installed `node_modules` stays authoritative, so dependency resolution is always correct and no opaque anonymous volume leaks or goes stale.
+   Only source + config files are bind-mounted (e.g. `./apps/api/src:/app/src:Z`). The image's freshly-installed `node_modules` stays authoritative, so dependency resolution is always correct and no opaque anonymous volume leaks or goes stale.
 
 ---
 

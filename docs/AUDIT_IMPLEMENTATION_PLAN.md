@@ -119,13 +119,12 @@ flowchart TD
   - If `PATCH` or `POST` fails with a 4xx/5xx status, throw typed domain error (`AppError`) so TanStack Query captures the error and displays an error toast.
 
 #### Task 0.6: Fix GitHub Actions CI Step `if:` Conditions (C-01)
-- **Problem**: In `.github/workflows/ci-cd.yml`, steps define `HAS_CF_TOKEN` and `HAS_SUPABASE_DB` in their own `env:` and check `if: env.HAS_... == 'true'`, which evaluates to false.
+- **Problem**: In `.github/workflows/ci-cd.yml`, steps define `HAS_CF_TOKEN` in their own `env:` and check `if: env.HAS_... == 'true'`, which evaluates to false.
 - **Remediation**:
   - Move the secret checks into a setup job output or job-level `env`:
     ```yaml
     env:
       HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
-      HAS_SUPABASE_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
     ```
 
 ---

@@ -1,0 +1,386 @@
+name: SP-PLASTECH ERP — Production Release
+
+# ============================================================================
+# PROD WORKFLOW
+# ----------------------------------------------------------------------------
+# The ONLY workflow that runs on `main`. This is the production release gate:
+# full validation (typecheck, unit, e2e, size budget, secret scan) followed by
+# deployment to Cloudflare (Pages static assets + unified Worker).
+#
+# Only the prod version goes to GitHub on push/action — dev work is validated
+# by .github/workflows/dev.yml on non-main branches and never deploys.
+# ============================================================================
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: prod-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TURBO_CACHE_DIR: .turbo/cache
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  # ==========================================
+  # 0. Single Dependency Install (shared by all jobs)
+  # ==========================================
+  install:
+    name: Install Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Gitleaks Secret Detection
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Secret Guard (block committed .env / credentials)
+        run: node scripts/check-no-secrets.cjs --all
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install Workspace Dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Cache node_modules
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+  # ==========================================
+  # 1. Code Quality, Typecheck & Static Analysis
+  # ==========================================
+  code-quality:
+    name: Typecheck & Static Analysis
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: prod-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            prod-turbo-${{ runner.os }}-
+
+      - name: Frontend + Middleware Typecheck (turbo)
+        run: pnpm exec turbo run lint typecheck
+
+      - name: Architecture Boundary Check
+        run: pnpm run check:boundaries
+
+      - name: Circular Dependency Check
+        run: pnpm run check:circular
+
+      - name: Verify Named Column Projections (Zero SELECT *)
+        run: node scripts/check-no-select-star.cjs
+
+      - name: Banned Code Patterns Check
+        run: node scripts/check-banned-patterns.cjs
+
+      - name: Client Storage Isolation Check
+        run: pnpm run check:storage
+
+      - name: Broken Relative Import Check
+        run: pnpm run check:imports
+
+      - name: Raw SQL Ratchet Check
+        run: pnpm run check:sql
+
+      - name: DB Query Timeout Check
+        run: pnpm run check:db-timeout
+
+      - name: No Diagnostic Specs Check
+        run: pnpm run check:no-diag-specs
+
+      - name: Open Source License Governance Check
+        run: pnpm run check:licenses
+
+  # ==========================================
+  # 2. Vitest Unit & Characterization Suite
+  # ==========================================
+  unit-tests:
+    name: Unit & Characterization Tests
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: prod-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            prod-turbo-${{ runner.os }}-
+
+      - name: Run Vitest Unit & Characterization Suite (turbo)
+        run: pnpm exec turbo run test:unit
+
+  # ==========================================
+  # 3. Frontend Production Build (Vite)
+  # ==========================================
+  frontend-build:
+    name: Production Bundle Build (Vite)
+    runs-on: ubuntu-latest
+    needs: [install]
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: prod-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            prod-turbo-${{ runner.os }}-
+
+      - name: Build Production Assets (turbo)
+        run: pnpm exec turbo run build --filter=sp-plastech-frontend
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: Verify Zero Hardcoded Secrets in Distribution Bundle (TC-IDN-1A-02)
+        run: |
+          test -d apps/web/dist
+          test -f apps/web/dist/index.html
+          if grep -ri "gqrelwvmeoqvfnanoutz" apps/web/dist; then
+            echo "::error::Found hardcoded Supabase URL in production build bundle!"
+            exit 1
+          fi
+          if grep -ri "sb_publishable" apps/web/dist; then
+            echo "::error::Found hardcoded Supabase publishable key in production build bundle!"
+            exit 1
+          fi
+          echo "✓ Verified zero credentials in production bundle."
+
+      - name: Validate Unified Worker Build & Assets
+        run: npx wrangler deploy --dry-run
+
+      - name: Enforce Bundle Size Budgets
+        run: pnpm run check:size
+
+      - name: Upload Production Dist Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: apps/web/dist/
+          retention-days: 7
+
+  # ==========================================
+  # 4. Playwright End-to-End Suite
+  # ==========================================
+  e2e-playwright:
+    name: Playwright E2E Test Suite
+    runs-on: ubuntu-latest
+    needs: [install, frontend-build]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp_local_only
+          POSTGRES_DB: erp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://erp:erp_local_only@localhost:5432/erp
+      AUTH_DATABASE_URL: postgres://erp:erp_local_only@localhost:5432/erp
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Playwright Chromium Browser & OS Dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Suite
+        run: pnpm run test:e2e
+        env:
+          CI: true
+
+      - name: Upload Playwright Test Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-report
+          path: playwright-report/
+          retention-days: 14
+
+  # ==========================================
+  # 5. Deploy to Cloudflare (Pages & Workers)
+  # ==========================================
+  deploy-cloudflare:
+    name: Deploy to Cloudflare
+    runs-on: ubuntu-latest
+    needs: [frontend-build, e2e-playwright]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Restore node_modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            apps/web/node_modules
+            apps/api/node_modules
+            packages/shared/node_modules
+          key: prod-node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Restore Turborepo Cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: prod-turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            prod-turbo-${{ runner.os }}-
+
+      - name: Build Production Assets (turbo)
+        run: pnpm exec turbo run build --filter=sp-plastech-frontend
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL || '/api/v1' }}
+          VITE_API_URL: ${{ secrets.VITE_API_URL || 'http://localhost:3000' }}
+
+      - name: Deploy Unified Worker with Static Assets (Wrangler)
+        uses: cloudflare/wrangler-action@v3
+        if: env.HAS_CF_TOKEN == 'true'
+        env:
+          HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.jsonc

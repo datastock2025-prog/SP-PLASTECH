@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const targetDir = path.resolve(__dirname, '../middleware/src');
+const targetDir = path.resolve(__dirname, '../apps/api/src');
 
 function scanFile(filePath) {
   const content = fs.readFileSync(filePath, 'utf8');
