@@ -29,11 +29,12 @@ export interface PlantBomExplodedItem {
   unitPrice: number;
   totalCost: number;
   uom: string;
-  selectedSupplierId: string;
-  selectedSupplierName: string;
+  // Supplier fields are null until the live supplier catalog is hydrated.
+  selectedSupplierId?: string;
+  selectedSupplierName?: string;
   availableSuppliers: SupplierOption[];
-  leadTimeDays: number;
-  supplierRating: number;
+  leadTimeDays?: number;
+  supplierRating?: number;
   stockStatus: 'Critical Shortage' | 'Partial Stock' | 'Sufficient Buffer';
   // PO Conversion tracking
   isPoConfirmed?: boolean;
@@ -333,15 +334,17 @@ export function computeConsolidatedBomExplosion(
     const safetyBuffer = Math.round(grossNeeded * 0.12);
     const netNeed = Math.max(0, grossNeeded - currentPlantStock + safetyBuffer);
 
-    const suppliers = APPROVED_SUPPLIERS_CATALOG[mat.category] || APPROVED_SUPPLIERS_CATALOG['Polymer Granules'];
+    // Live-API only: the catalog may be empty until the supplier master is
+    // hydrated. Degrade gracefully instead of crashing on an empty list.
+    const suppliers = APPROVED_SUPPLIERS_CATALOG[mat.category] || APPROVED_SUPPLIERS_CATALOG['Polymer Granules'] || [];
     const defaultSup = suppliers[0];
 
     const override = existingPoOverrides[mat.rawItemCode];
 
     const orderQty = override?.orderQty !== undefined ? override.orderQty : netNeed;
-    const selectedSupId = override?.selectedSupplierId || defaultSup.supplierId;
+    const selectedSupId = override?.selectedSupplierId || defaultSup?.supplierId;
     const selectedSup = suppliers.find((s) => s.supplierId === selectedSupId) || defaultSup;
-    const unitPrice = selectedSup.ratePerUom;
+    const unitPrice = selectedSup?.ratePerUom ?? 0;
     const totalCost = orderQty * unitPrice;
 
     return {
@@ -362,11 +365,11 @@ export function computeConsolidatedBomExplosion(
       unitPrice: unitPrice,
       totalCost: totalCost,
       uom: mat.uom,
-      selectedSupplierId: selectedSup.supplierId,
-      selectedSupplierName: selectedSup.supplierName,
+      selectedSupplierId: selectedSup?.supplierId,
+      selectedSupplierName: selectedSup?.supplierName,
       availableSuppliers: suppliers,
-      leadTimeDays: selectedSup.leadTimeDays,
-      supplierRating: selectedSup.rating,
+      leadTimeDays: selectedSup?.leadTimeDays,
+      supplierRating: selectedSup?.rating,
       stockStatus: netNeed > 10000 ? 'Critical Shortage' : netNeed > 0 ? 'Partial Stock' : 'Sufficient Buffer',
       isPoConfirmed: override?.isPoConfirmed || false,
       confirmedPoNumber: override?.confirmedPoNumber,

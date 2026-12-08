@@ -6,7 +6,7 @@
       "totalPlannedHours": 13.5,
       "totalTargetPcs": 2000,
       "releasedCount": 1,
-      "hasShortage": true
+      "hasShortage": false
     }
   ]
 }

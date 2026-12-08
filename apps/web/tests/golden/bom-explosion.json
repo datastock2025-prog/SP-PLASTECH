@@ -15,42 +15,10 @@
       "safetyBufferKg": 690,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 88.5,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0128",
-      "selectedSupplierName": "RELIANCE INDUSTRIES LIMITED",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0128",
-          "supplierName": "RELIANCE INDUSTRIES LIMITED",
-          "ratePerUom": 88.5,
-          "leadTimeDays": 3,
-          "rating": 98.5,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0129",
-          "supplierName": "INDIAN OIL CORPORATION LTD (IOCL)",
-          "ratePerUom": 87.2,
-          "leadTimeDays": 4,
-          "rating": 96.8,
-          "moq": 2000,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0130",
-          "supplierName": "GAIL INDIA PETROCHEMICALS",
-          "ratePerUom": 89,
-          "leadTimeDays": 5,
-          "rating": 95.4,
-          "moq": 1500,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 3,
-      "supplierRating": 98.5,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -70,42 +38,10 @@
       "safetyBufferKg": 29,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 340,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0045",
-      "selectedSupplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0045",
-          "supplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-          "ratePerUom": 340,
-          "leadTimeDays": 5,
-          "rating": 97.2,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0046",
-          "supplierName": "SUPREME MASTERBATCH LTD",
-          "ratePerUom": 325,
-          "leadTimeDays": 3,
-          "rating": 94.8,
-          "moq": 100,
-          "paymentTerms": "Net 15 Days"
-        },
-        {
-          "supplierId": "SUP-S0047",
-          "supplierName": "PODDAR PIGMENTS LTD",
-          "ratePerUom": 335,
-          "leadTimeDays": 4,
-          "rating": 95.5,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 5,
-      "supplierRating": 97.2,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -125,33 +61,10 @@
       "safetyBufferKg": 11,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 520,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0078",
-      "selectedSupplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0078",
-          "supplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-          "ratePerUom": 520,
-          "leadTimeDays": 7,
-          "rating": 99.1,
-          "moq": 25,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0079",
-          "supplierName": "SOLVAY SPECIALTY CHEMICALS LTD",
-          "ratePerUom": 510,
-          "leadTimeDays": 6,
-          "rating": 97,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 7,
-      "supplierRating": 99.1,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -171,42 +84,10 @@
       "safetyBufferKg": 45,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 65,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "BOX",
-      "selectedSupplierId": "SUP-S0164",
-      "selectedSupplierName": "PARKSONS PACKAGING LTD",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0164",
-          "supplierName": "PARKSONS PACKAGING LTD",
-          "ratePerUom": 65,
-          "leadTimeDays": 2,
-          "rating": 96.8,
-          "moq": 500,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0165",
-          "supplierName": "UFLEX PACKAGING DIVISION",
-          "ratePerUom": 62.5,
-          "leadTimeDays": 4,
-          "rating": 95,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0166",
-          "supplierName": "TCPL PACKAGING LIMITED",
-          "ratePerUom": 64,
-          "leadTimeDays": 3,
-          "rating": 96.2,
-          "moq": 500,
-          "paymentTerms": "Net 15 Days"
-        }
-      ],
-      "leadTimeDays": 2,
-      "supplierRating": 96.8,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -226,42 +107,10 @@
       "safetyBufferKg": 78,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 88.5,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0128",
-      "selectedSupplierName": "RELIANCE INDUSTRIES LIMITED",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0128",
-          "supplierName": "RELIANCE INDUSTRIES LIMITED",
-          "ratePerUom": 88.5,
-          "leadTimeDays": 3,
-          "rating": 98.5,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0129",
-          "supplierName": "INDIAN OIL CORPORATION LTD (IOCL)",
-          "ratePerUom": 87.2,
-          "leadTimeDays": 4,
-          "rating": 96.8,
-          "moq": 2000,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0130",
-          "supplierName": "GAIL INDIA PETROCHEMICALS",
-          "ratePerUom": 89,
-          "leadTimeDays": 5,
-          "rating": 95.4,
-          "moq": 1500,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 3,
-      "supplierRating": 98.5,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -283,42 +132,10 @@
       "safetyBufferKg": 690,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 88.5,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0128",
-      "selectedSupplierName": "RELIANCE INDUSTRIES LIMITED",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0128",
-          "supplierName": "RELIANCE INDUSTRIES LIMITED",
-          "ratePerUom": 88.5,
-          "leadTimeDays": 3,
-          "rating": 98.5,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0129",
-          "supplierName": "INDIAN OIL CORPORATION LTD (IOCL)",
-          "ratePerUom": 87.2,
-          "leadTimeDays": 4,
-          "rating": 96.8,
-          "moq": 2000,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0130",
-          "supplierName": "GAIL INDIA PETROCHEMICALS",
-          "ratePerUom": 89,
-          "leadTimeDays": 5,
-          "rating": 95.4,
-          "moq": 1500,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 3,
-      "supplierRating": 98.5,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -338,42 +155,10 @@
       "safetyBufferKg": 29,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 340,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0045",
-      "selectedSupplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0045",
-          "supplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-          "ratePerUom": 340,
-          "leadTimeDays": 5,
-          "rating": 97.2,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0046",
-          "supplierName": "SUPREME MASTERBATCH LTD",
-          "ratePerUom": 325,
-          "leadTimeDays": 3,
-          "rating": 94.8,
-          "moq": 100,
-          "paymentTerms": "Net 15 Days"
-        },
-        {
-          "supplierId": "SUP-S0047",
-          "supplierName": "PODDAR PIGMENTS LTD",
-          "ratePerUom": 335,
-          "leadTimeDays": 4,
-          "rating": 95.5,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 5,
-      "supplierRating": 97.2,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -393,33 +178,10 @@
       "safetyBufferKg": 11,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 520,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0078",
-      "selectedSupplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0078",
-          "supplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-          "ratePerUom": 520,
-          "leadTimeDays": 7,
-          "rating": 99.1,
-          "moq": 25,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0079",
-          "supplierName": "SOLVAY SPECIALTY CHEMICALS LTD",
-          "ratePerUom": 510,
-          "leadTimeDays": 6,
-          "rating": 97,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 7,
-      "supplierRating": 99.1,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -439,42 +201,10 @@
       "safetyBufferKg": 45,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 65,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "BOX",
-      "selectedSupplierId": "SUP-S0164",
-      "selectedSupplierName": "PARKSONS PACKAGING LTD",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0164",
-          "supplierName": "PARKSONS PACKAGING LTD",
-          "ratePerUom": 65,
-          "leadTimeDays": 2,
-          "rating": 96.8,
-          "moq": 500,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0165",
-          "supplierName": "UFLEX PACKAGING DIVISION",
-          "ratePerUom": 62.5,
-          "leadTimeDays": 4,
-          "rating": 95,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0166",
-          "supplierName": "TCPL PACKAGING LIMITED",
-          "ratePerUom": 64,
-          "leadTimeDays": 3,
-          "rating": 96.2,
-          "moq": 500,
-          "paymentTerms": "Net 15 Days"
-        }
-      ],
-      "leadTimeDays": 2,
-      "supplierRating": 96.8,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -494,42 +224,10 @@
       "safetyBufferKg": 78,
       "netNeedKg": 0,
       "orderQty": 0,
-      "unitPrice": 88.5,
+      "unitPrice": 0,
       "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0128",
-      "selectedSupplierName": "RELIANCE INDUSTRIES LIMITED",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0128",
-          "supplierName": "RELIANCE INDUSTRIES LIMITED",
-          "ratePerUom": 88.5,
-          "leadTimeDays": 3,
-          "rating": 98.5,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0129",
-          "supplierName": "INDIAN OIL CORPORATION LTD (IOCL)",
-          "ratePerUom": 87.2,
-          "leadTimeDays": 4,
-          "rating": 96.8,
-          "moq": 2000,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0130",
-          "supplierName": "GAIL INDIA PETROCHEMICALS",
-          "ratePerUom": 89,
-          "leadTimeDays": 5,
-          "rating": 95.4,
-          "moq": 1500,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 3,
-      "supplierRating": 98.5,
+      "availableSuppliers": [],
       "stockStatus": "Sufficient Buffer",
       "isPoConfirmed": false,
       "isLocked": false
@@ -551,42 +249,10 @@
       "safetyBufferKg": 2550,
       "netNeedKg": 5300,
       "orderQty": 5300,
-      "unitPrice": 88.5,
-      "totalCost": 469050,
+      "unitPrice": 0,
+      "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0128",
-      "selectedSupplierName": "RELIANCE INDUSTRIES LIMITED",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0128",
-          "supplierName": "RELIANCE INDUSTRIES LIMITED",
-          "ratePerUom": 88.5,
-          "leadTimeDays": 3,
-          "rating": 98.5,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0129",
-          "supplierName": "INDIAN OIL CORPORATION LTD (IOCL)",
-          "ratePerUom": 87.2,
-          "leadTimeDays": 4,
-          "rating": 96.8,
-          "moq": 2000,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0130",
-          "supplierName": "GAIL INDIA PETROCHEMICALS",
-          "ratePerUom": 89,
-          "leadTimeDays": 5,
-          "rating": 95.4,
-          "moq": 1500,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 3,
-      "supplierRating": 98.5,
+      "availableSuppliers": [],
       "stockStatus": "Partial Stock",
       "isPoConfirmed": false,
       "isLocked": false
@@ -606,42 +272,10 @@
       "safetyBufferKg": 90,
       "netNeedKg": 190,
       "orderQty": 190,
-      "unitPrice": 340,
-      "totalCost": 64600,
+      "unitPrice": 0,
+      "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0045",
-      "selectedSupplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0045",
-          "supplierName": "CLARIANT COLORANTS CHEMICALS INDIA",
-          "ratePerUom": 340,
-          "leadTimeDays": 5,
-          "rating": 97.2,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0046",
-          "supplierName": "SUPREME MASTERBATCH LTD",
-          "ratePerUom": 325,
-          "leadTimeDays": 3,
-          "rating": 94.8,
-          "moq": 100,
-          "paymentTerms": "Net 15 Days"
-        },
-        {
-          "supplierId": "SUP-S0047",
-          "supplierName": "PODDAR PIGMENTS LTD",
-          "ratePerUom": 335,
-          "leadTimeDays": 4,
-          "rating": 95.5,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 5,
-      "supplierRating": 97.2,
+      "availableSuppliers": [],
       "stockStatus": "Partial Stock",
       "isPoConfirmed": false,
       "isLocked": false
@@ -661,33 +295,10 @@
       "safetyBufferKg": 30,
       "netNeedKg": 140,
       "orderQty": 140,
-      "unitPrice": 520,
-      "totalCost": 72800,
+      "unitPrice": 0,
+      "totalCost": 0,
       "uom": "KG",
-      "selectedSupplierId": "SUP-S0078",
-      "selectedSupplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0078",
-          "supplierName": "BASF PERFORMANCE CHEMICALS INDIA",
-          "ratePerUom": 520,
-          "leadTimeDays": 7,
-          "rating": 99.1,
-          "moq": 25,
-          "paymentTerms": "Net 45 Days"
-        },
-        {
-          "supplierId": "SUP-S0079",
-          "supplierName": "SOLVAY SPECIALTY CHEMICALS LTD",
-          "ratePerUom": 510,
-          "leadTimeDays": 6,
-          "rating": 97,
-          "moq": 50,
-          "paymentTerms": "Net 30 Days"
-        }
-      ],
-      "leadTimeDays": 7,
-      "supplierRating": 99.1,
+      "availableSuppliers": [],
       "stockStatus": "Partial Stock",
       "isPoConfirmed": false,
       "isLocked": false
@@ -707,42 +318,10 @@
       "safetyBufferKg": 150,
       "netNeedKg": 480,
       "orderQty": 480,
-      "unitPrice": 65,
-      "totalCost": 31200,
+      "unitPrice": 0,
+      "totalCost": 0,
       "uom": "BOX",
-      "selectedSupplierId": "SUP-S0164",
-      "selectedSupplierName": "PARKSONS PACKAGING LTD",
-      "availableSuppliers": [
-        {
-          "supplierId": "SUP-S0164",
-          "supplierName": "PARKSONS PACKAGING LTD",
-          "ratePerUom": 65,
-          "leadTimeDays": 2,
-          "rating": 96.8,
-          "moq": 500,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0165",
-          "supplierName": "UFLEX PACKAGING DIVISION",
-          "ratePerUom": 62.5,
-          "leadTimeDays": 4,
-          "rating": 95,
-          "moq": 1000,
-          "paymentTerms": "Net 30 Days"
-        },
-        {
-          "supplierId": "SUP-S0166",
-          "supplierName": "TCPL PACKAGING LIMITED",
-          "ratePerUom": 64,
-          "leadTimeDays": 3,
-          "rating": 96.2,
-          "moq": 500,
-          "paymentTerms": "Net 15 Days"
-        }
-      ],
-      "leadTimeDays": 2,
-      "supplierRating": 96.8,
+      "availableSuppliers": [],
       "stockStatus": "Partial Stock",
       "isPoConfirmed": false,
       "isLocked": false
